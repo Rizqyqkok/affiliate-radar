@@ -21,6 +21,15 @@ Shopee menyediakan **Affiliate Open API** (GraphQL endpoint `productOfferV2` & l
    ```
 4. Restart server FastAPI, lalu buka halaman **Settings** (`http://localhost:5173/settings`) — status Shopee akan berubah menjadi **Configured** dan tombol **Sync Now** siap dipakai.
 
+### Spesifikasi resmi Shopee Affiliate Open API (terverifikasi)
+- **Endpoint:** `POST https://open-api.affiliate.shopee.co.id/graphql` (`Content-Type: application/json`)
+- **Auth header:** `Authorization: SHA256 Credential={AppId}, Timestamp={Timestamp}, Signature={SHA256(AppId+Timestamp+Payload+Secret)}` (jam komputer harus akurat ±10 menit)
+- **Rate limit:** 8.000 request/jam
+- **Pagination (`scrollId`):** max 500 data/halaman; `scrollId` berlaku 1 kali selama 30 detik (untuk query ulang tanpa `scrollId`, beri jeda >30 detik)
+- **Conversion report:** rentang data tersedia 3 bulan terakhir
+- **Kode error resmi:** `10000` (System error), `10010` (Parsing error), `10020` (Auth/signature error), `10030` (Rate limit), `11000` (Business error)
+- **GraphQL Explorer resmi (untuk tes query setelah disetujui):** `https://open-api.affiliate.shopee.co.id/explorer/v2`
+
 ---
 
 ## 2. TikTok Shop Affiliate Open API

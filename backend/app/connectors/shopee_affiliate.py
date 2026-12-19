@@ -18,7 +18,6 @@ from app.connectors.base import (
     MarketplaceConnector,
     NormalizedOffer,
     RateLimiter,
-    retry_with_backoff,
 )
 
 PRODUCT_OFFER_QUERY = """
@@ -39,6 +38,36 @@ query ProductOffer($keyword: String, $limit: Int, $page: Int) {
   }
 }
 """
+
+SHOPEE_ERROR_MESSAGES = {
+    10000: "Shopee system error (sementara, bisa dicoba lagi).",
+    10010: "Request parsing error (syntax/field GraphQL tidak sesuai).",
+    10020: "Autentikasi gagal (cek AppID/Secret di backend/.env dan pastikan jam komputer akurat ±10 menit).",
+    10030: "Melebihi batas rate limit Shopee (8000 req/jam). Tunggu jendela waktu berikutnya.",
+    11000: "Business processing error dari Shopee.",
+}
+RETRYABLE_SHOPEE_CODES = {10000, 10030}
+
+
+class ShopeeApiError(RuntimeError):
+    def __init__(self, message: str, code: int | None = None):
+        super().__init__(message)
+        self.code = code
+
+    @property
+    def retryable(self) -> bool:
+        return self.code in RETRYABLE_SHOPEE_CODES
+
+
+def _parse_shopee_error(errors: list[dict]) -> ShopeeApiError:
+    first = errors[0] if errors else {}
+    ext = first.get("extensions") or {}
+    code = ext.get("code")
+    ext_msg = ext.get("message") or first.get("message") or "Unknown GraphQL error"
+    hint = SHOPEE_ERROR_MESSAGES.get(code)
+    if code is not None and hint:
+        return ShopeeApiError(f"Shopee API error {code}: {ext_msg} — {hint}", code=code)
+    return ShopeeApiError(f"Shopee API error: {ext_msg}", code=code)
 
 
 def build_shopee_auth_header(
@@ -167,10 +196,26 @@ class ShopeeAffiliateConnector(MarketplaceConnector):
 
         def _call():
             self.rate_limiter.wait()
-            return send(settings.SHOPEE_AFFILIATE_API_URL, headers, payload)
+            resp = send(settings.SHOPEE_AFFILIATE_API_URL, headers, payload)
+            if resp.get("errors"):
+                raise _parse_shopee_error(resp["errors"])
+            return resp
 
-        response_json = retry_with_backoff(_call, max_attempts=3, base_delay_seconds=0.3)
-        if response_json.get("errors"):
-            first_msg = response_json["errors"][0].get("message", "GraphQL API error")
-            raise RuntimeError(f"Shopee API error: {first_msg}")
-        return parse_shopee_offers(response_json)
+        # Retry only on transient network errors or retryable Shopee codes (10000, 10030).
+        last_err: Exception | None = None
+        for attempt in range(1, 4):
+            try:
+                response_json = _call()
+                return parse_shopee_offers(response_json)
+            except ShopeeApiError as exc:
+                last_err = exc
+                if not exc.retryable or attempt >= 3:
+                    raise
+                time.sleep(0.3 * (2 ** (attempt - 1)))
+            except Exception as exc:  # noqa: BLE001
+                last_err = exc
+                if attempt >= 3:
+                    raise
+                time.sleep(0.3 * (2 ** (attempt - 1)))
+        assert last_err is not None
+        raise last_err

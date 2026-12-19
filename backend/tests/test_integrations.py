@@ -38,6 +38,47 @@ def test_unconfigured_sync_logs_skipped_gracefully(client, monkeypatch):
     assert logs[0]["status"] == "skipped_unconfigured"
 
 
+def test_shopee_official_signature_test_vector():
+    """Verify exact signature from Shopee Affiliate Open API Authentication docs."""
+    payload = (
+        '{"query":"{\\nbrandOffer{\\n    nodes{\\n        commissionRate\\n'
+        '        offerName\\n    }\\n}\\n}"}'
+    )
+    header, ts = build_shopee_auth_header(
+        "123456", "demo", payload, timestamp=1577836800
+    )
+    assert ts == 1577836800
+    assert header == (
+        "SHA256 Credential=123456, Timestamp=1577836800, "
+        "Signature=dc88d72feea70c80c52c3399751a7f056aa070a5e9df645412"
+    )
+
+
+def test_shopee_non_retryable_auth_error_10020(client, monkeypatch):
+    monkeypatch.setattr(settings, "SHOPEE_AFFILIATE_APP_ID", "bad")
+    monkeypatch.setattr(settings, "SHOPEE_AFFILIATE_SECRET", "bad")
+    calls = {"n": 0}
+
+    def auth_fail_transport(url, headers, payload):
+        calls["n"] += 1
+        return {
+            "errors": [
+                {
+                    "message": "Invalid signature",
+                    "extensions": {"code": 10020, "message": "Identity authentication error"},
+                }
+            ]
+        }
+
+    with TestSession() as db:
+        log = integration_service.sync_connector(
+            db, "shopee", transport=auth_fail_transport
+        )
+        assert calls["n"] == 1  # 10020 must NOT retry!
+        assert log.status == "failed"
+        assert "10020" in log.error_message
+
+
 def test_shopee_signing_parsing_retry_and_upsert(client, monkeypatch):
     header, ts = build_shopee_auth_header("app1", "sec1", '{"q":1}', timestamp=1700000000)
     assert header.startswith("SHA256 Credential=app1, Timestamp=1700000000, Signature=")
