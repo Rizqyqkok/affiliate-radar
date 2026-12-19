@@ -232,6 +232,16 @@ def get_product(db: Session, product_id: int) -> Product:
     return product
 
 
+def lookup_product_by_url(db: Session, url: str) -> Product | None:
+    """Find an existing product by normalized URL (ignores Shopee/TikTok tracking params)."""
+    digest = product_url_hash(url)
+    if digest is None:
+        return None
+    return db.scalars(
+        select(Product).where(Product.product_url_hash == digest).limit(1)
+    ).first()
+
+
 def create_product(db: Session, data: ProductCreate) -> Product:
     _ensure_platform_exists(db, data.platform_id)
     values = data.model_dump()

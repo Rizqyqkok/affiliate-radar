@@ -2,6 +2,7 @@ import { useCallback, useState } from "react";
 import { Link } from "react-router-dom";
 import { CheckCircle2, ExternalLink, KeyRound, RefreshCw, ShieldAlert } from "lucide-react";
 
+import BookmarkletCard from "../components/BookmarkletCard";
 import Toast from "../components/Toast";
 import { useApi } from "../hooks/useApi";
 import { integrationService } from "../services/productService";
@@ -56,6 +57,10 @@ export default function SettingsPage() {
           Scoring Weights
         </Link>
       </header>
+
+      <section className="panel">
+        <BookmarkletCard />
+      </section>
 
       <section className="panel">
         <h3>Authorized API Connectors</h3>

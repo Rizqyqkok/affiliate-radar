@@ -3,6 +3,7 @@ import { API_BASE_URL, request } from "./api";
 export const productService = {
   list: (params) => request("/api/products", { params }),
   categories: () => request("/api/products/categories"),
+  lookupUrl: (url) => request("/api/products/lookup-url", { params: { url } }),
   get: (id) => request(`/api/products/${id}`),
   create: (data) => request("/api/products", { method: "POST", body: data }),
   update: (id, changes) =>

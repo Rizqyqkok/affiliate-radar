@@ -62,6 +62,14 @@ def list_categories(db: Session = Depends(get_db)):
     return product_service.list_categories(db)
 
 
+@router.get("/lookup-url", response_model=ProductResponse | None)
+def lookup_by_url(
+    url: str = Query(..., min_length=5, max_length=2000),
+    db: Session = Depends(get_db),
+):
+    return product_service.lookup_product_by_url(db, url)
+
+
 @router.get("/import-template")
 def download_csv_template():
     content = csv_import_service.build_template_csv()

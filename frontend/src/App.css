@@ -1458,6 +1458,33 @@ textarea {
   }
 }
 
+.bookmarklet-box {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.bookmarklet-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.bookmarklet-drag {
+  cursor: grab;
+}
+
+.bookmarklet-steps {
+  margin: 4px 0 0;
+  padding-left: 20px;
+  line-height: 1.65;
+}
+
+.bookmarklet-steps li + li {
+  margin-top: 6px;
+}
+
 /* ---------- Toast ---------- */
 .toast {
   position: fixed;

@@ -53,19 +53,19 @@ function validate(values) {
 }
 
 /** Modal to record a new timestamped snapshot for a product. */
-export default function SnapshotFormModal({ product, onSubmit, onClose }) {
+export default function SnapshotFormModal({ product, prefill, onSubmit, onClose }) {
   const uid = useId();
   const [values, setValues] = useState(() => ({
     captured_at: toLocalDateTimeInput(),
-    price: "",
+    price: prefill?.price || "",
     original_price: "",
-    discount_rate: "",
-    total_sold: "",
-    commission_rate: "",
-    rating: "",
+    discount_rate: prefill?.discount_rate || "",
+    total_sold: prefill?.total_sold || "",
+    commission_rate: prefill?.commission_rate || "",
+    rating: prefill?.rating || "",
     review_count: "",
     source: product.is_demo ? "demo" : "manual",
-    notes: "",
+    notes: prefill ? "Quick-Fill observation" : "",
     sync_product: true,
   }));
   const [errors, setErrors] = useState({});
@@ -115,9 +115,18 @@ export default function SnapshotFormModal({ product, onSubmit, onClose }) {
       <form onSubmit={handleSubmit} noValidate>
         <div className="modal-body">
           <p className="form-note">
-            Record observed values for <strong>{product.product_name}</strong> at a
-            specific date &amp; time. Leave unknown fields blank — they will stay empty
-            instead of 0.
+            {prefill ? (
+              <>
+                <strong>Product already saved!</strong> Recording a fresh snapshot for{" "}
+                <strong>{product.product_name}</strong> so you can track price &amp; sales trends.
+              </>
+            ) : (
+              <>
+                Record observed values for <strong>{product.product_name}</strong> at a
+                specific date &amp; time. Leave unknown fields blank — they will stay empty
+                instead of 0.
+              </>
+            )}
           </p>
           {formError && <p className="form-error" role="alert">{formError}</p>}
 

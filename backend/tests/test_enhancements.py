@@ -282,3 +282,29 @@ def test_image_url_rejects_traversal_and_allows_demo_static(client, platform_ids
     assert ok.status_code == 201
     assert client.get("/static/demo/demo-earbuds.svg").status_code == 200
 
+
+def test_lookup_product_by_normalized_url(client, platform_ids):
+    s = platform_ids["Shopee"]
+    created = make(
+        client,
+        s,
+        product_name="Earbuds Lookup",
+        product_url="https://shopee.co.id/earbuds-lookup-i.1.2?sp_atk=aaa",
+    ).json()
+
+    # Different scheme, www, and tracking query -> still finds the saved product
+    found = client.get(
+        "/api/products/lookup-url",
+        params={"url": "http://www.shopee.co.id/earbuds-lookup-i.1.2/?xptdk=zzz"},
+    )
+    assert found.status_code == 200
+    assert found.json()["id"] == created["id"]
+
+    # Unknown URL -> null
+    missing = client.get(
+        "/api/products/lookup-url",
+        params={"url": "https://shopee.co.id/does-not-exist"},
+    )
+    assert missing.status_code == 200
+    assert missing.json() is None
+

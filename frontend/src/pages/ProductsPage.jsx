@@ -1,16 +1,24 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { AlertCircle, PackageOpen, Plus, RefreshCw, Upload } from "lucide-react";
+import { AlertCircle, BookmarkPlus, PackageOpen, Plus, RefreshCw, Upload } from "lucide-react";
 
+import BookmarkletCard from "../components/BookmarkletCard";
 import CsvImportModal from "../components/CsvImportModal";
 import DeleteProductDialog from "../components/DeleteProductDialog";
+import Modal from "../components/Modal";
 import Pagination from "../components/Pagination";
 import ProductFilters from "../components/ProductFilters";
 import ProductForm from "../components/ProductForm";
 import ProductTable from "../components/ProductTable";
+import SnapshotFormModal from "../components/SnapshotFormModal";
 import Toast from "../components/Toast";
 import { useApi } from "../hooks/useApi";
-import { platformService, productService } from "../services/productService";
+import {
+  analyticsService,
+  platformService,
+  productService,
+  snapshotService,
+} from "../services/productService";
 import { DEFAULT_SORT, SORT_OPTIONS } from "../utils/sortOptions";
 
 const VALID_DEMO_FILTERS = new Set(["all", "real", "demo"]);
@@ -41,11 +49,14 @@ export default function ProductsPage() {
   const location = useLocation();
   const query = useMemo(() => readQuery(searchParams), [searchParams]);
 
-  const [formState, setFormState] = useState(null); // {product?: object}
+  const [formState, setFormState] = useState(null); // {product?: object, prefill?: object}
+  const [quickSnapshot, setQuickSnapshot] = useState(null); // {product, prefill}
+  const [bookmarkletOpen, setBookmarkletOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [toast, setToast] = useState(location.state?.toast || null);
   const dismissToast = useCallback(() => setToast(null), []);
+  const quickAddHandledRef = useRef("");
 
   // A toast passed via navigation (e.g. after deleting on the detail page)
   // is shown once; drop it from history so a refresh doesn't repeat it.
@@ -78,6 +89,65 @@ export default function ProductsPage() {
   );
   const platforms = useApi(() => platformService.list(), "platforms");
   const categories = useApi(() => productService.categories(), "categories");
+
+  // Handle 1-click Quick-Fill Bookmarklet query (?quick_add=1&url=...&name=...).
+  const quickAddFlag = searchParams.get("quick_add");
+  const rawSearch = searchParams.toString();
+  useEffect(() => {
+    if (quickAddFlag !== "1" || !platforms.data) return;
+    if (quickAddHandledRef.current === rawSearch) return;
+    quickAddHandledRef.current = rawSearch;
+
+    const sp = new URLSearchParams(rawSearch);
+    const url = (sp.get("url") || "").trim();
+    const platName = (sp.get("platform") || "").trim().toLowerCase();
+    const matchedPlat = platforms.data.find(
+      (p) => p.name.toLowerCase() === platName,
+    );
+
+    const prefill = {
+      product_name: sp.get("name") || "",
+      platform_id: matchedPlat ? matchedPlat.id : "",
+      brand: sp.get("brand") || "",
+      product_url: url,
+      image_url: sp.get("image") || "",
+      current_price: sp.get("price") || "",
+      rating: sp.get("rating") || "",
+      total_sold: sp.get("sold") || "",
+    };
+
+    // Strip quick_add params from the URL so refreshing doesn't reopen the modal.
+    const clean = new URLSearchParams(rawSearch);
+    for (const k of ["quick_add", "url", "platform", "name", "brand", "image", "price", "rating", "sold"]) {
+      clean.delete(k);
+    }
+    setSearchParams(clean, { replace: true });
+
+    let cancelled = false;
+    const lookupPromise = url
+      ? productService.lookupUrl(url).catch(() => null)
+      : Promise.resolve(null);
+
+    lookupPromise.then((existing) => {
+      if (cancelled) return;
+      if (existing) {
+        setQuickSnapshot({
+          product: existing,
+          prefill: {
+            price: prefill.current_price,
+            total_sold: prefill.total_sold,
+            rating: prefill.rating,
+          },
+        });
+      } else {
+        setFormState({ prefill });
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [quickAddFlag, rawSearch, platforms.data, setSearchParams]);
 
   function updateQuery(patch, { resetPage = true } = {}) {
     const next = { ...query, ...patch };
@@ -115,6 +185,18 @@ export default function ProductsPage() {
     setFormState(null);
     products.reload();
     categories.reload();
+  }
+
+  async function handleQuickSnapshotSave(payload) {
+    const target = quickSnapshot.product;
+    await snapshotService.create(target.id, payload);
+    analyticsService.recalculate(target.id).catch(() => {});
+    setQuickSnapshot(null);
+    setToast({
+      type: "success",
+      message: `Snapshot recorded for "${target.product_name}".`,
+    });
+    products.reload();
   }
 
   function handleImported(result, tab) {
@@ -164,6 +246,14 @@ export default function ProductsPage() {
           <p>Products you saved for affiliate research.</p>
         </div>
         <div className="header-actions">
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => setBookmarkletOpen(true)}
+            title="Pasang tombol Quick-Fill 1 klik di browser"
+          >
+            <BookmarkPlus size={16} /> Quick-Fill
+          </button>
           <button
             type="button"
             className="btn btn-secondary"
@@ -255,11 +345,34 @@ export default function ProductsPage() {
       {formState && (
         <ProductForm
           product={formState.product}
+          prefill={formState.prefill}
           platforms={platforms.data || []}
           categories={categories.data || []}
           onSubmit={handleSave}
           onClose={() => setFormState(null)}
         />
+      )}
+
+      {quickSnapshot && (
+        <SnapshotFormModal
+          product={quickSnapshot.product}
+          prefill={quickSnapshot.prefill}
+          onSubmit={handleQuickSnapshotSave}
+          onClose={() => setQuickSnapshot(null)}
+        />
+      )}
+
+      {bookmarkletOpen && (
+        <Modal title="Quick-Fill Bookmarklet" onClose={() => setBookmarkletOpen(false)} size="md">
+          <div className="modal-body">
+            <BookmarkletCard />
+          </div>
+          <div className="modal-footer">
+            <button type="button" className="btn btn-primary" onClick={() => setBookmarkletOpen(false)}>
+              Selesai
+            </button>
+          </div>
+        </Modal>
       )}
 
       {importOpen && (

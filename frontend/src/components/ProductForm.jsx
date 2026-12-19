@@ -112,10 +112,17 @@ function Field({ id, label, error, hint, required, children }) {
  * - create: sends every filled field
  * - edit:   sends ONLY the fields that changed (PATCH)
  */
-export default function ProductForm({ product, platforms, categories = [], onSubmit, onClose }) {
+export default function ProductForm({
+  product,
+  prefill,
+  platforms,
+  categories = [],
+  onSubmit,
+  onClose,
+}) {
   const isEdit = Boolean(product);
   const uid = useId();
-  const [initial] = useState(() => toFormValues(product));
+  const [initial] = useState(() => toFormValues(product || prefill));
   const [values, setValues] = useState(initial);
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState("");
@@ -213,7 +220,9 @@ export default function ProductForm({ product, platforms, categories = [], onSub
       <form onSubmit={handleSubmit} noValidate>
         <div className="modal-body">
           <p className="form-note">
-            Values are entered manually by you. They are not live marketplace data.
+            {prefill
+              ? "Pre-filled from your Quick-Fill bookmarklet. Please verify every value (especially commission %) before saving."
+              : "Values are entered manually by you. They are not live marketplace data."}
           </p>
           {formError && <p className="form-error" role="alert">{formError}</p>}
 
