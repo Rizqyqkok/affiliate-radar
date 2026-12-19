@@ -4,6 +4,7 @@ import { Eye, Pencil, Trash2 } from "lucide-react";
 import ProductThumb from "./ProductThumb";
 import {
   formatDate,
+  formatNumber,
   formatPercent,
   formatRating,
   formatRupiah,
@@ -23,6 +24,7 @@ export default function ProductTable({ products, onEdit, onDelete }) {
             <th scope="col">Category</th>
             <th scope="col" className="num">Price</th>
             <th scope="col" className="num">Commission</th>
+            <th scope="col" className="num">Sold</th>
             <th scope="col" className="num">Rating</th>
             <th scope="col">Added</th>
             <th scope="col" className="actions-col">Actions</th>
@@ -35,7 +37,10 @@ export default function ProductTable({ products, onEdit, onDelete }) {
                 <ProductThumb src={p.image_url} alt={p.product_name} />
               </td>
               <td data-label="Product" className="name-cell">
-                <Link to={`/products/${p.id}`}>{p.product_name}</Link>
+                <div className="name-line">
+                  <Link to={`/products/${p.id}`}>{p.product_name}</Link>
+                  {p.is_demo && <span className="demo-pill">DEMO</span>}
+                </div>
                 {p.brand && <small className="muted">{p.brand}</small>}
               </td>
               <td data-label="Marketplace">
@@ -44,8 +49,14 @@ export default function ProductTable({ products, onEdit, onDelete }) {
                 </span>
               </td>
               <td data-label="Category">{textOrDash(p.category)}</td>
-              <td data-label="Price" className="num">{formatRupiah(p.current_price)}</td>
+              <td data-label="Price" className="num">
+                {formatRupiah(p.current_price)}
+                {p.discount_rate !== null && Number(p.discount_rate) > 0 && (
+                  <span className="discount-pill">-{Number(p.discount_rate)}%</span>
+                )}
+              </td>
               <td data-label="Commission" className="num">{formatPercent(p.commission_rate)}</td>
+              <td data-label="Sold" className="num">{formatNumber(p.total_sold)}</td>
               <td data-label="Rating" className="num">{formatRating(p.rating)}</td>
               <td data-label="Added">{formatDate(p.created_at)}</td>
               <td className="actions-cell">

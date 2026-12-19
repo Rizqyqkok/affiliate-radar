@@ -8,6 +8,7 @@ export const SORT_OPTIONS = [
   { value: "product_name:desc", label: "Name Z–A" },
   { value: "current_price:asc", label: "Price: low to high" },
   { value: "current_price:desc", label: "Price: high to low" },
+  { value: "discount_rate:desc", label: "Highest discount" },
   { value: "commission_rate:desc", label: "Highest commission" },
   { value: "rating:desc", label: "Highest rating" },
   { value: "total_sold:desc", label: "Most sold (if known)" },

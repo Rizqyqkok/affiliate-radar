@@ -3,6 +3,7 @@ from decimal import Decimal
 
 from sqlalchemy import (
     BigInteger,
+    Boolean,
     DateTime,
     ForeignKey,
     Index,
@@ -11,6 +12,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -21,7 +23,7 @@ from app.models.platform import Platform
 class Product(Base):
     __tablename__ = "products"
     __table_args__ = (
-        # external_id is now optional (manual products don't have one).
+        # external_id is optional (manual products don't have one).
         # MySQL allows many NULLs in a UNIQUE index, so this only blocks
         # duplicate marketplace IDs on the same platform.
         UniqueConstraint(
@@ -31,6 +33,7 @@ class Product(Base):
         ),
         Index("ix_products_category", "category"),
         Index("ix_products_created_at", "created_at"),
+        Index("ix_products_is_demo", "is_demo"),
         UniqueConstraint("product_url_hash", name="uq_product_url_hash"),
     )
 
@@ -50,10 +53,22 @@ class Product(Base):
     product_url_hash: Mapped[str | None] = mapped_column(String(64))
     image_url: Mapped[str | None] = mapped_column(Text)
     current_price: Mapped[Decimal | None] = mapped_column(Numeric(15, 2))
+    discount_rate: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
     commission_rate: Mapped[Decimal | None] = mapped_column(Numeric(8, 4))
     rating: Mapped[Decimal | None] = mapped_column(Numeric(4, 2))
     # NULL = unknown. 0 would wrongly claim "sold zero units".
     total_sold: Mapped[int | None] = mapped_column(BigInteger)
+    # Provenance: manual | csv_import | demo | shopee_api | tiktok_api
+    data_source: Mapped[str] = mapped_column(
+        String(50),
+        nullable=False,
+        server_default=text("'manual'"),
+    )
+    is_demo: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        server_default=text("0"),
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime,
         server_default=func.now(),

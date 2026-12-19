@@ -17,6 +17,8 @@ from sqlalchemy.orm import Session
 
 from app.models import Platform, Product
 from app.schemas.product import CsvImportIssue, CsvImportResponse, ProductCreate
+from app.services.product_service import resolve_provenance
+from app.services.snapshot_service import build_snapshot_from_product
 from app.utils.normalize import normalize_category, product_url_hash
 
 MAX_CSV_BYTES = 2 * 1024 * 1024  # 2 MB
@@ -65,6 +67,9 @@ HEADER_ALIASES = {
     "current_price": "current_price",
     "price": "current_price",
     "harga": "current_price",
+    "discount_rate": "discount_rate",
+    "discount": "discount_rate",
+    "diskon": "discount_rate",
     "commission_rate": "commission_rate",
     "commission": "commission_rate",
     "komisi": "commission_rate",
@@ -377,6 +382,14 @@ def import_products_csv(
                 category_cache[cat_key] = clean_cat
         values["category"] = clean_cat
         values["product_url_hash"] = url_hash
+        source, is_demo = resolve_provenance(
+            values["product_name"],
+            values.get("data_source"),
+            values.get("is_demo"),
+            default_source="csv_import",
+        )
+        values["data_source"] = source
+        values["is_demo"] = is_demo
 
         if url_hash is not None:
             seen_url_hashes_in_csv[url_hash] = line_no
@@ -388,6 +401,15 @@ def import_products_csv(
     if not dry_run and created_objects:
         db.add_all(created_objects)
         try:
+            db.flush()
+            for prod in created_objects:
+                snap = build_snapshot_from_product(
+                    prod,
+                    source=prod.data_source,
+                    notes="Initial snapshot from CSV import",
+                )
+                if snap is not None:
+                    db.add(snap)
             db.commit()
         except IntegrityError:
             db.rollback()

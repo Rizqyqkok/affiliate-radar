@@ -59,9 +59,19 @@ def test_database():
 
 @pytest.fixture(autouse=True)
 def clean_products():
-    """Each test starts with an empty products table."""
+    """Each test starts with clean data tables (platforms & default weights remain)."""
     with test_engine.begin() as conn:
-        conn.execute(text("DELETE FROM products"))
+        existing_tables = set(inspect(conn).get_table_names())
+        for table in (
+            "affiliate_performance",
+            "alerts",
+            "watchlists",
+            "product_matches",
+            "api_sync_logs",
+            "products",
+        ):
+            if table in existing_tables:
+                conn.execute(text(f"DELETE FROM `{table}`"))
     yield
 
 

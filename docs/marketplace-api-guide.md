@@ -1,0 +1,64 @@
+# Panduan Integrasi API Resmi Marketplace — Affiliate Radar
+
+Affiliate Radar dirancang agar **hanya memakai API resmi / sumber data yang diizinkan**, bukan scraping tanpa izin atau mengambil cookie sesi pengguna.
+
+---
+
+## 1. Shopee Affiliate Open API
+
+Shopee menyediakan **Affiliate Open API** (GraphQL endpoint `productOfferV2` & laporan konversi).
+
+### Langkah aktivasi
+1. Daftar / login ke **Shopee Affiliate Program** Indonesia dan ajukan akses **Affiliate Open API** melalui dashboard Affiliate.
+2. Setelah disetujui, Anda akan menerima:
+   - `AppId`
+   - `Secret`
+3. Tambahkan ke file **`backend/.env`** (jangan pernah commit file `.env` ke Git!):
+   ```dotenv
+   SHOPEE_AFFILIATE_APP_ID=isi_app_id_anda
+   SHOPEE_AFFILIATE_SECRET=isi_secret_anda
+   SHOPEE_AFFILIATE_API_URL=https://open-api.affiliate.shopee.co.id/graphql
+   ```
+4. Restart server FastAPI, lalu buka halaman **Settings** (`http://localhost:5173/settings`) — status Shopee akan berubah menjadi **Configured** dan tombol **Sync Now** siap dipakai.
+
+---
+
+## 2. TikTok Shop Affiliate Open API
+
+TikTok Shop menyediakan **Affiliate Open Collaboration API** bagi partner / aplikasi yang terotorisasi.
+
+### Langkah aktivasi
+1. Daftar di **TikTok Shop Partner Center** (`https://partner.tiktokshop.com/`).
+2. Buat aplikasi, ajukan scope yang relevan:
+   - `affiliate.creator.open_collaboration.read`
+   - `affiliate.creator.order.read`
+3. Lakukan otorisasi OAuth untuk akun kreator Anda hingga mendapatkan `access_token`.
+4. Tambahkan ke file **`backend/.env`**:
+   ```dotenv
+   TIKTOK_SHOP_APP_KEY=isi_app_key_anda
+   TIKTOK_SHOP_APP_SECRET=isi_app_secret_anda
+   TIKTOK_SHOP_ACCESS_TOKEN=isi_access_token_anda
+   TIKTOK_SHOP_API_URL=https://open-api.tiktokglobalshop.com
+   ```
+5. Restart server FastAPI dan cek di halaman **Settings**.
+
+---
+
+## 3. Penggunaan ProxyPin yang Benar
+
+ProxyPin boleh digunakan **hanya untuk riset & debugging yang sah**:
+- Memeriksa struktur JSON request/response dari panggilan API resmi yang sudah Anda miliki izinnya.
+- Memverifikasi header signature (`Authorization: SHA256 ...` / `x-tts-access-token`) saat integrasi mengalami error.
+
+**Jangan gunakan ProxyPin untuk:**
+- Menyadap cookie sesi atau token privat aplikasi mobile untuk scraping massal.
+- Melewati autentikasi, certificate pinning, rate limit, atau proteksi anti-bot platform.
+
+---
+
+## 4. Sementara Belum Ada Kredensial API
+
+Anda tetap bisa memakai seluruh fitur Affiliate Radar secara penuh dengan:
+- Input produk & gambar manual
+- Import **Products CSV** & **Historical Snapshots CSV**
+- Import **Affiliate Performance CSV** dari laporan ekspor Shopee Affiliate Center / TikTok Shop Creator Center

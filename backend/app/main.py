@@ -1,5 +1,6 @@
+import asyncio
+from contextlib import asynccontextmanager, suppress
 import logging
-from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -11,8 +12,21 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.database import SessionLocal, engine, get_db
-from app.models import Platform, Product  # noqa: F401  (registers tables)
-from app.routes import products
+from app.models import (  # noqa: F401
+    AffiliatePerformance,
+    Alert,
+    ApiSyncLog,
+    Platform,
+    Product,
+    ProductMatch,
+    ProductScore,
+    ProductSnapshot,
+    ScoringWeightConfig,
+    WatchlistItem,
+)
+from app.routes import analytics, integrations, intelligence, products, snapshots
+from app.schemas.snapshot import DashboardSummaryResponse
+from app.services import scheduler_service, snapshot_service
 from app.services.image_service import PRODUCT_UPLOAD_DIR, STATIC_DIR, UPLOAD_ROOT
 
 logger = logging.getLogger("affiliate_radar")
@@ -42,7 +56,17 @@ async def lifespan(app: FastAPI):
             exc.__class__.__name__,
         )
 
-    yield
+    scheduler_task = None
+    if settings.ENABLE_SCHEDULER:
+        scheduler_task = asyncio.create_task(scheduler_service.run_periodic_jobs())
+
+    try:
+        yield
+    finally:
+        if scheduler_task is not None:
+            scheduler_task.cancel()
+            with suppress(asyncio.CancelledError):
+                await scheduler_task
 
 
 app = FastAPI(
@@ -60,7 +84,13 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# Register snapshots & intelligence routers alongside products so specific paths
+# match ahead of `/api/products/{product_id}`.
+app.include_router(snapshots.router)
 app.include_router(products.router)
+app.include_router(analytics.router)
+app.include_router(integrations.router)
+app.include_router(intelligence.router)
 
 PRODUCT_UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 STATIC_DIR.mkdir(parents=True, exist_ok=True)
@@ -82,7 +112,6 @@ def health():
         with engine.connect() as connection:
             connection.execute(text("SELECT 1"))
     except SQLAlchemyError:
-        # Database down -> 503 so the frontend can show "disconnected".
         return JSONResponse(
             status_code=503,
             content={
@@ -103,3 +132,8 @@ def health():
 def get_platforms(db: Session = Depends(get_db)):
     platforms = db.scalars(select(Platform).order_by(Platform.id)).all()
     return [{"id": p.id, "name": p.name} for p in platforms]
+
+
+@app.get("/api/dashboard/summary", response_model=DashboardSummaryResponse)
+def dashboard_summary(db: Session = Depends(get_db)):
+    return snapshot_service.get_dashboard_summary(db)

@@ -3,9 +3,9 @@
 Field names match the database columns (product_name, current_price, ...)
 so there is no hidden renaming between API and DB.
 
-Decimal values (price, commission, rating) are returned as JSON strings,
-e.g. "149000.00", to avoid floating-point rounding. The frontend converts
-them to numbers only for display.
+Decimal values (price, commission, rating, discount) are returned as JSON
+strings, e.g. "149000.00", to avoid floating-point rounding. The frontend
+converts them to numbers only for display.
 """
 from datetime import datetime
 from decimal import Decimal
@@ -34,14 +34,19 @@ LongText = Annotated[
 Url = Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)]
 
 Price = Annotated[Decimal, Field(ge=0, max_digits=15, decimal_places=2)]
+Discount = Annotated[Decimal, Field(ge=0, le=100, max_digits=5, decimal_places=2)]
 Commission = Annotated[Decimal, Field(ge=0, le=100, max_digits=8, decimal_places=4)]
 Rating = Annotated[Decimal, Field(ge=0, le=5, max_digits=4, decimal_places=2)]
 Sold = Annotated[int, Field(ge=0)]
+
+DataSource = Literal["manual", "csv_import", "demo", "shopee_api", "tiktok_api"]
+DemoFilter = Literal["all", "real", "demo"]
 
 # Whitelist of sortable columns. Anything else -> 422 from FastAPI.
 SortBy = Literal[
     "product_name",
     "current_price",
+    "discount_rate",
     "commission_rate",
     "rating",
     "total_sold",
@@ -91,9 +96,12 @@ class _ProductFields(BaseModel):
     product_url: Url | None = None
     image_url: Url | None = None
     current_price: Price | None = None
+    discount_rate: Discount | None = None
     commission_rate: Commission | None = None
     rating: Rating | None = None
     total_sold: Sold | None = None
+    data_source: DataSource | None = None
+    is_demo: bool | None = None
 
     @field_validator(
         "external_id",
@@ -103,9 +111,11 @@ class _ProductFields(BaseModel):
         "product_url",
         "image_url",
         "current_price",
+        "discount_rate",
         "commission_rate",
         "rating",
         "total_sold",
+        "data_source",
         mode="before",
     )
     @classmethod
@@ -137,7 +147,7 @@ class ProductUpdate(_ProductFields):
     @model_validator(mode="after")
     def required_fields_not_null(self):
         # Sending "product_name": null would erase a required value.
-        for name in ("platform_id", "product_name"):
+        for name in ("platform_id", "product_name", "data_source", "is_demo"):
             if name in self.model_fields_set and getattr(self, name) is None:
                 raise ValueError(f"{name} cannot be null")
         return self
@@ -157,9 +167,12 @@ class ProductResponse(BaseModel):
     product_url: str | None
     image_url: str | None
     current_price: Decimal | None
+    discount_rate: Decimal | None
     commission_rate: Decimal | None
     rating: Decimal | None
     total_sold: int | None
+    data_source: str
+    is_demo: bool
     created_at: datetime
     updated_at: datetime
 

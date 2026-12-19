@@ -13,15 +13,24 @@ import { useApi } from "../hooks/useApi";
 import { platformService, productService } from "../services/productService";
 import { DEFAULT_SORT, SORT_OPTIONS } from "../utils/sortOptions";
 
+const VALID_DEMO_FILTERS = new Set(["all", "real", "demo"]);
+
 /** Filters live in the URL (?page=2&search=...) so Back/refresh keep them. */
 function readQuery(params) {
   const sort = params.get("sort");
+  const demo = params.get("demo_filter");
   return {
     page: Math.max(1, Number(params.get("page")) || 1),
     page_size: Number(params.get("page_size")) || 10,
     search: params.get("search") || "",
     platform_id: params.get("platform_id") || "",
     category: params.get("category") || "",
+    min_price: params.get("min_price") || "",
+    max_price: params.get("max_price") || "",
+    min_commission: params.get("min_commission") || "",
+    min_rating: params.get("min_rating") || "",
+    min_sold: params.get("min_sold") || "",
+    demo_filter: VALID_DEMO_FILTERS.has(demo) ? demo : "all",
     sort: SORT_OPTIONS.some((o) => o.value === sort) ? sort : DEFAULT_SORT,
   };
 }
@@ -56,6 +65,12 @@ export default function ProductsPage() {
         search: query.search,
         platform_id: query.platform_id,
         category: query.category,
+        min_price: query.min_price,
+        max_price: query.max_price,
+        min_commission: query.min_commission,
+        min_rating: query.min_rating,
+        min_sold: query.min_sold,
+        demo_filter: query.demo_filter,
         sort_by: sortBy,
         sort_order: sortOrder,
       }),
@@ -70,9 +85,21 @@ export default function ProductsPage() {
     const params = {};
     if (next.page > 1) params.page = String(next.page);
     if (next.page_size !== 10) params.page_size = String(next.page_size);
-    if (next.search) params.search = next.search;
-    if (next.platform_id) params.platform_id = next.platform_id;
-    if (next.category) params.category = next.category;
+    for (const key of [
+      "search",
+      "platform_id",
+      "category",
+      "min_price",
+      "max_price",
+      "min_commission",
+      "min_rating",
+      "min_sold",
+    ]) {
+      if (next[key]) params[key] = next[key];
+    }
+    if (next.demo_filter && next.demo_filter !== "all") {
+      params.demo_filter = next.demo_filter;
+    }
     if (next.sort !== DEFAULT_SORT) params.sort = next.sort;
     setSearchParams(params);
   }
@@ -90,10 +117,15 @@ export default function ProductsPage() {
     categories.reload();
   }
 
-  function handleImported(result) {
+  function handleImported(result, tab) {
     setImportOpen(false);
-    const parts = [`Imported ${result.created} product${result.created === 1 ? "" : "s"}`];
-    if (result.skipped_duplicates) parts.push(`${result.skipped_duplicates} duplicate skipped`);
+    const noun = tab === "snapshots" ? "snapshot" : "product";
+    const parts = [
+      `Imported ${result.created} ${noun}${result.created === 1 ? "" : "s"}`,
+    ];
+    if (result.skipped_duplicates) {
+      parts.push(`${result.skipped_duplicates} duplicate skipped`);
+    }
     if (result.failed) parts.push(`${result.failed} invalid`);
     setToast({ type: "success", message: `${parts.join(", ")}.` });
     products.reload();
@@ -111,7 +143,17 @@ export default function ProductsPage() {
   }
 
   const data = products.data;
-  const hasFilters = Boolean(query.search || query.platform_id || query.category);
+  const hasFilters = Boolean(
+    query.search ||
+      query.platform_id ||
+      query.category ||
+      query.min_price ||
+      query.max_price ||
+      query.min_commission ||
+      query.min_rating ||
+      query.min_sold ||
+      query.demo_filter !== "all",
+  );
   const firstLoad = products.loading && !data;
 
   return (

@@ -50,3 +50,7 @@ alembic check            :: pastikan model Python cocok dengan database
 1. `0001_baseline` — tabel awal `platforms` dan `products` (Phase 1)
 2. `0002_phase2_products` — tambah `description`, `updated_at`, nullable `external_id` & `total_sold`, index `category` & `created_at`
 3. `0003_product_url_hash` — tambah `product_url_hash` (UNIQUE) untuk mencegah link produk duplikat
+4. `0004_phase3_snapshots` — tambah `discount_rate`, `data_source`, `is_demo` di `products` + tabel `product_snapshots` + backfill snapshot awal
+5. `0005_phase4_analytics` — tabel `scoring_weights` & `product_scores`
+6. `0006_phase5_connectors` — tabel `api_sync_logs`
+7. `0007_phase6_intelligence` — tabel `product_matches`, `watchlists`, `alerts`, `affiliate_performance`

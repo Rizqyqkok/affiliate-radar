@@ -1,4 +1,5 @@
 """Product business logic. Routes stay thin; all DB work happens here."""
+from decimal import Decimal
 import math
 
 from fastapi import HTTPException, status
@@ -9,7 +10,16 @@ from sqlalchemy.orm import Session
 from app.models import Platform, Product
 from app.schemas.product import ProductCreate, ProductUpdate
 from app.services.image_service import delete_local_upload
+from app.services.snapshot_service import build_snapshot_from_product
 from app.utils.normalize import normalize_category, product_url_hash
+
+TRACKED_METRIC_FIELDS = (
+    "current_price",
+    "discount_rate",
+    "commission_rate",
+    "rating",
+    "total_sold",
+)
 
 
 def _cleanup_unused_upload(db: Session, image_url: str | None) -> None:
@@ -20,6 +30,34 @@ def _cleanup_unused_upload(db: Session, image_url: str | None) -> None:
     )
     if not still_used:
         delete_local_upload(image_url)
+
+
+def resolve_provenance(
+    product_name: str,
+    data_source: str | None,
+    is_demo: bool | None,
+    *,
+    default_source: str = "manual",
+) -> tuple[str, bool]:
+    """Keep `data_source` and `is_demo` consistent.
+
+    Products whose name starts with `[DEMO]` default to demo provenance unless
+    explicitly overridden.
+    """
+    looks_demo = product_name.strip().upper().startswith("[DEMO]")
+    if is_demo is None:
+        resolved_demo = looks_demo or data_source == "demo"
+    else:
+        resolved_demo = is_demo
+
+    if data_source is None:
+        resolved_source = "demo" if resolved_demo else default_source
+    else:
+        resolved_source = data_source
+        if resolved_source == "demo":
+            resolved_demo = True
+
+    return resolved_source, resolved_demo
 
 
 def canonical_category(
@@ -111,9 +149,21 @@ def list_products(
     search: str | None,
     platform_id: int | None,
     category: str | None,
+    min_price: Decimal | None = None,
+    max_price: Decimal | None = None,
+    min_commission: Decimal | None = None,
+    min_rating: Decimal | None = None,
+    min_sold: int | None = None,
+    demo_filter: str = "all",
     sort_by: str,
     sort_order: str,
 ) -> dict:
+    if min_price is not None and max_price is not None and min_price > max_price:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="min_price cannot be greater than max_price.",
+        )
+
     filters = []
     if search and search.strip():
         # icontains + autoescape: "50%" searches for the literal text "50%".
@@ -122,6 +172,20 @@ def list_products(
         filters.append(Product.platform_id == platform_id)
     if category and category.strip():
         filters.append(Product.category == normalize_category(category))
+    if min_price is not None:
+        filters.append(Product.current_price >= min_price)
+    if max_price is not None:
+        filters.append(Product.current_price <= max_price)
+    if min_commission is not None:
+        filters.append(Product.commission_rate >= min_commission)
+    if min_rating is not None:
+        filters.append(Product.rating >= min_rating)
+    if min_sold is not None:
+        filters.append(Product.total_sold >= min_sold)
+    if demo_filter == "real":
+        filters.append(Product.is_demo.is_(False))
+    elif demo_filter == "demo":
+        filters.append(Product.is_demo.is_(True))
 
     total = db.scalar(select(func.count(Product.id)).where(*filters)) or 0
 
@@ -175,8 +239,39 @@ def create_product(db: Session, data: ProductCreate) -> Product:
     values["product_url_hash"] = product_url_hash(values["product_url"])
     _ensure_url_unique(db, values["product_url_hash"])
 
+    source, is_demo = resolve_provenance(
+        values["product_name"], values.get("data_source"), values.get("is_demo")
+    )
+    values["data_source"] = source
+    values["is_demo"] = is_demo
+
     product = Product(**values)
     db.add(product)
+    try:
+        db.flush()
+    except IntegrityError as exc:
+        db.rollback()
+        if "uq_product_url_hash" in str(exc.orig):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={"message": "This product link is already saved.", "field": "product_url"},
+            )
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "message": "A product with this external_id already exists on this platform.",
+                "field": "external_id",
+            },
+        )
+
+    initial_snapshot = build_snapshot_from_product(
+        product,
+        source=product.data_source,
+        notes="Initial snapshot on product creation",
+    )
+    if initial_snapshot is not None:
+        db.add(initial_snapshot)
+
     _commit(db)
     db.refresh(product)
     return product
@@ -196,12 +291,34 @@ def update_product(db: Session, product_id: int, data: ProductUpdate) -> Product
         changes["product_url_hash"] = product_url_hash(changes["product_url"])
         _ensure_url_unique(db, changes["product_url_hash"], exclude_id=product.id)
 
+    if "is_demo" in changes and "data_source" not in changes:
+        if changes["is_demo"] is True:
+            changes["data_source"] = "demo"
+        elif product.data_source == "demo":
+            changes["data_source"] = "manual"
+    elif "data_source" in changes and "is_demo" not in changes:
+        if changes["data_source"] == "demo":
+            changes["is_demo"] = True
+
     old_image_url = product.image_url
+    metric_changed = any(
+        field in changes and getattr(product, field) != changes[field]
+        for field in TRACKED_METRIC_FIELDS
+    )
 
     for field, value in changes.items():
         setattr(product, field, value)
 
     if changes:
+        if metric_changed:
+            snap = build_snapshot_from_product(
+                product,
+                source=product.data_source,
+                notes="Auto-recorded from product update",
+            )
+            if snap is not None:
+                db.add(snap)
+
         _commit(db)
         db.refresh(product)
         if "image_url" in changes and old_image_url != product.image_url:

@@ -1,9 +1,12 @@
+from decimal import Decimal
+
 from fastapi import APIRouter, Depends, File, Query, Response, UploadFile, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.schemas.product import (
     CsvImportResponse,
+    DemoFilter,
     ImageUploadResponse,
     ProductCreate,
     ProductListResponse,
@@ -24,6 +27,12 @@ def list_products(
     search: str | None = Query(None, max_length=200),
     platform_id: int | None = Query(None, gt=0),
     category: str | None = Query(None, max_length=150),
+    min_price: Decimal | None = Query(None, ge=0),
+    max_price: Decimal | None = Query(None, ge=0),
+    min_commission: Decimal | None = Query(None, ge=0, le=100),
+    min_rating: Decimal | None = Query(None, ge=0, le=5),
+    min_sold: int | None = Query(None, ge=0),
+    demo_filter: DemoFilter = "all",
     sort_by: SortBy = "created_at",
     sort_order: SortOrder = "desc",
     db: Session = Depends(get_db),
@@ -35,6 +44,12 @@ def list_products(
         search=search,
         platform_id=platform_id,
         category=category,
+        min_price=min_price,
+        max_price=max_price,
+        min_commission=min_commission,
+        min_rating=min_rating,
+        min_sold=min_sold,
+        demo_filter=demo_filter,
         sort_by=sort_by,
         sort_order=sort_order,
     )

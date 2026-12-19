@@ -4,7 +4,7 @@
 > **Target Marketplace:** Shopee & TikTok Shop  
 > **Metode:** Semi-otomatis bertahap (manual/CSV → analitik → integrasi API resmi → otomasi)  
 > **Lingkungan Lokal:** Windows + Laragon (MySQL 8.0) + Python FastAPI + React Vite  
-> **Versi saat ini:** `0.2.0` (Phase 1 & Phase 2 selesai)
+> **Versi saat ini:** `1.0.0` (Phase 1 – Phase 6 selesai!)
 
 ---
 
@@ -116,32 +116,33 @@ Blueprint konsep awal menyebut PostgreSQL, Redis, Celery, dan Docker. Untuk peng
 - [x] Halaman Products, Product Detail, modal Add/Edit/Delete/Import responsive desktop & mobile
 - [x] 49 tes otomatis pytest di `affiliate_radar_test` + verifikasi browser
 
-**Catatan kelengkapan Modul A (opsional sebelum/bersamaan Phase 3):**
-- [ ] Filter lanjutan: rentang harga (`min_price`–`max_price`), `min_commission`, `min_rating`, `min_sold`
-- [ ] Kolom `discount_rate` & kolom `total_sold` di tabel Products
-- [ ] Penanda eksplisit `data_source` / `is_demo` agar data demo, manual, dan CSV terpisah rapi di database
+**Kelengkapan Modul A (selesai di v0.3.0):**
+- [x] Filter lanjutan: rentang harga (`min_price`–`max_price`), `min_commission`, `min_rating`, `min_sold`, filter `all/real/demo`
+- [x] Kolom `discount_rate` & kolom `total_sold` di tabel Products
+- [x] Penanda eksplisit `data_source` / `is_demo` agar data demo, manual, dan CSV terpisah rapi di database
 
-### Phase 3 — Historical Data (`product_snapshots`) ⏳ BERIKUTNYA
-- [ ] Migrasi Alembic: tabel `product_snapshots` + kolom `data_source`, `is_demo`, `discount_rate` di `products`
-- [ ] API snapshot: `GET /api/products/{id}/snapshots`, `POST /api/products/{id}/snapshots`, `DELETE /api/products/{id}/snapshots/{snapshot_id}`, dan import snapshot massal lewat CSV
-- [ ] Otomatis buat snapshot awal saat produk baru ditambahkan (dengan asal data jelas) & opsi simpan snapshot saat harga/komisi/terjual diperbarui
-- [ ] Pasang **Recharts** di frontend: grafik riwayat harga, total terjual, dan komisi di halaman Product Detail + form tambah snapshot + indikator *data freshness*
+### Phase 3 — Historical Data (`product_snapshots`) ✅ SELESAI (v0.3.0)
+- [x] Migrasi Alembic `0004_phase3_snapshots`: tabel `product_snapshots` + kolom `data_source`, `is_demo`, `discount_rate` di `products`
+- [x] API snapshot: `GET /api/products/{id}/snapshots`, `POST /api/products/{id}/snapshots`, `DELETE /api/products/{id}/snapshots/{snapshot_id}`, dan import snapshot massal lewat CSV (`dry_run` preview + template)
+- [x] Otomatis buat snapshot awal saat produk baru ditambahkan & rekam snapshot baru saat metrik produk diperbarui
+- [x] Pasang **Recharts** di frontend: grafik riwayat harga, total terjual, komisi, dan rating di halaman Product Detail + form tambah snapshot + indikator *data freshness*
 
-### Phase 4 — Analytics, Scoring, Trend & Revenue Analyzer (Modul B, C, E) ⏳
-- [ ] Migrasi Alembic: tabel `product_scores` + konfigurasi bobot scoring
-- [ ] `analyzers/trend_detector.py`: hitung *sales velocity* (delta harian dari snapshot), pertumbuhan tren, dan klasifikasi status (`Emerging`, `Trending`, `Stable`, `Saturated`, `Declining`, `Insufficient Data`)
-- [ ] `analyzers/scoring_engine.py`: skor 0–100 berbobot dengan skor kompetisi terbalik & rincian per indikator yang transparan
-- [ ] `analyzers/revenue_estimator.py`: kalkulator `Clicks × CVR × AOV × Commission` (jelas berlabel proyeksi)
-- [ ] Halaman **Trending Radar**, **Hot Opportunities**, **Commission Analyzer**, dan ringkasan angka asli di **Dashboard**
+### Phase 4 — Analytics, Scoring, Trend & Revenue Analyzer (Modul B, C, E) ✅ SELESAI (v0.4.0)
+- [x] Migrasi Alembic `0005_phase4_analytics`: tabel `product_scores` & `scoring_weights`
+- [x] `analyzers/trend_detector.py`: hitung *sales velocity* (delta harian dari snapshot), pertumbuhan tren, dan klasifikasi status (`Emerging`, `Trending`, `Stable`, `Saturated`, `Declining`, `Insufficient Data`)
+- [x] `analyzers/scoring_engine.py`: skor 0–100 berbobot yang bisa diatur, skor kompetisi terbalik, *data completeness*, & rincian transparan per indikator
+- [x] `analyzers/revenue_estimator.py`: kalkulator `Clicks × CVR × AOV × Commission` (jelas berlabel proyeksi) + 3 skenario
+- [x] Halaman **Trending Radar**, **Hot Opportunities**, **Commission Analyzer**, dan ringkasan angka asli di **Dashboard**
 
-### Phase 5 — Authorized Marketplace Integrations ⏳
-- [ ] Riset & dokumentasi syarat akses Shopee Affiliate Open API & TikTok Shop Open Collaboration API
-- [ ] Konektor modular di `backend/app/connectors/` dengan rate limiter, retry, logging (`api_sync_logs`), dan pemisahan tegas data demo vs data API
-- [ ] Halaman **Settings** untuk status konektor & jadwal/riwayat sinkronisasi (kredensial tetap di `.env`)
+### Phase 5 — Authorized Marketplace Integrations ✅ SELESAI (v0.5.0)
+- [x] Panduan akses resmi di [docs/marketplace-api-guide.md](marketplace-api-guide.md) (Shopee Affiliate Open API & TikTok Shop Open Collaboration API)
+- [x] Konektor modular di `backend/app/connectors/` (`shopee_affiliate.py`, `tiktok_shop_affiliate.py`) dengan official SHA256/HMAC signing, rate limiter, retry backoff, `api_sync_logs` (migrasi `0006_phase5_connectors`), dan pemisahan tegas data demo vs data API
+- [x] Halaman **Settings** untuk status konektor, *dry-run sync*, & riwayat sinkronisasi (kredensial tetap hanya di `.env`)
 
-### Phase 6 — Cross-platform Matching, Watchlist, Alerts & Performance (Modul D) ⏳
-- [ ] `analyzers/cross_platform_matcher.py`: normalisasi nama/brand + fuzzy matching Shopee ↔ TikTok Shop + alur konfirmasi/tolak manual
-- [ ] Halaman **Cross Platform** (perbandingan harga, komisi, tren Shopee vs TikTok Shop)
-- [ ] **Watchlist** & **Alerts** (notifikasi perubahan harga/komisi/tren)
-- [ ] Tabel & halaman **Affiliate Performance** (import laporan konversi CSV/API)
-- [ ] Penjadwalan otomatis (background job) & rekomendasi sudut konten berbasis data nyata
+### Phase 6 — Cross-platform Matching, Watchlist, Alerts & Performance (Modul D) ✅ SELESAI (v1.0.0)
+- [x] Migrasi Alembic `0007_phase6_intelligence`: tabel `product_matches`, `watchlists`, `alerts`, `affiliate_performance`
+- [x] `analyzers/cross_platform_matcher.py`: normalisasi nama/brand + fuzzy matching Shopee ↔ TikTok Shop + alur konfirmasi/tolak manual
+- [x] Halaman **Cross Platform** (perbandingan harga, komisi, rating, terjual Shopee vs TikTok Shop + manual match)
+- [x] **Watchlist** & **Alerts** (notifikasi target harga/komisi, penurunan harga ≥5%, kenaikan komisi, lonjakan tren)
+- [x] Tabel & halaman **Affiliate Performance** (KPI CVR/EPC aktual, grafik Recharts, import laporan CSV + template)
+- [x] `analyzers/content_advisor.py` (rekomendasi sudut konten berbasis data nyata di halaman Product Detail) & scheduler periodik opsional (`ENABLE_SCHEDULER`)

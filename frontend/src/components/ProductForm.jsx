@@ -7,18 +7,19 @@ import { productService } from "../services/productService";
 
 const FIELDS = [
   "product_name", "platform_id", "product_url", "image_url", "brand",
-  "category", "description", "current_price", "commission_rate", "rating",
-  "total_sold",
+  "category", "description", "current_price", "discount_rate",
+  "commission_rate", "rating", "total_sold", "is_demo",
 ];
 
-const DECIMAL_FIELDS = ["current_price", "commission_rate", "rating"];
+const DECIMAL_FIELDS = ["current_price", "discount_rate", "commission_rate", "rating"];
 
 // API value -> text for the input ("7.5000" -> "7.5", null -> "")
 function toFormValues(product) {
   const values = {};
   for (const field of FIELDS) {
     const v = product?.[field];
-    if (v === null || v === undefined) values[field] = "";
+    if (field === "is_demo") values[field] = Boolean(v);
+    else if (v === null || v === undefined) values[field] = "";
     else if (DECIMAL_FIELDS.includes(field)) values[field] = String(Number(v));
     else values[field] = String(v);
   }
@@ -26,8 +27,9 @@ function toFormValues(product) {
 }
 
 // Text from the input -> value for the API ("" -> null)
-function toApiValue(field, text) {
-  const v = text.trim();
+function toApiValue(field, val) {
+  if (field === "is_demo") return Boolean(val);
+  const v = val.trim();
   if (v === "") return null;
   if (field === "platform_id" || field === "total_sold") return Number(v);
   return v; // decimals are sent as strings so nothing is rounded
@@ -64,6 +66,12 @@ function validate(values) {
   const price = values.current_price.trim();
   if (price && !decimalPattern(2).test(price))
     e.current_price = "Enter a number ≥ 0 with up to 2 decimals (e.g. 149000).";
+
+  const discount = values.discount_rate.trim();
+  if (discount) {
+    if (!decimalPattern(2).test(discount) || Number(discount) > 100)
+      e.discount_rate = "Enter a percentage between 0 and 100.";
+  }
 
   const commission = values.commission_rate.trim();
   if (commission) {
@@ -166,6 +174,12 @@ export default function ProductForm({ product, platforms, categories = [], onSub
 
     const payload = {};
     for (const field of FIELDS) {
+      if (field === "is_demo") {
+        if (isEdit && values.is_demo === initial.is_demo) continue;
+        if (!isEdit && !values.is_demo) continue;
+        payload.is_demo = values.is_demo;
+        continue;
+      }
       if (isEdit && values[field].trim() === initial[field].trim()) continue;
       const value = toApiValue(field, values[field]);
       if (!isEdit && value === null) continue;
@@ -234,6 +248,10 @@ export default function ProductForm({ product, platforms, categories = [], onSub
               <input {...input("current_price", { inputMode: "decimal", placeholder: "Not provided" })} />
             </Field>
 
+            <Field id={id("discount_rate")} label="Discount (%)" error={errors.discount_rate} hint="0 – 100 (optional)">
+              <input {...input("discount_rate", { inputMode: "decimal", placeholder: "Not provided" })} />
+            </Field>
+
             <Field id={id("commission_rate")} label="Commission (%)" error={errors.commission_rate} hint="0 – 100">
               <input {...input("commission_rate", { inputMode: "decimal", placeholder: "Not provided" })} />
             </Field>
@@ -300,6 +318,18 @@ export default function ProductForm({ product, platforms, categories = [], onSub
               <Field id={id("description")} label="Description / notes" error={errors.description}>
                 <textarea {...input("description", { rows: 3, maxLength: 5000 })} />
               </Field>
+            </div>
+
+            <div className="span-2">
+              <label className="checkbox-field">
+                <input
+                  type="checkbox"
+                  checked={values.is_demo}
+                  onChange={(e) => set("is_demo", e.target.checked)}
+                  disabled={busy}
+                />
+                <span>Mark as demo / sample product (keeps sample data separated from real tracking)</span>
+              </label>
             </div>
           </div>
         </div>

@@ -1,0 +1,4 @@
+product_url,product_id,captured_at,price,original_price,discount_rate,total_sold,commission_rate,rating,review_count,source,notes
+https://shopee.co.id/demo-wireless-earbuds,,2026-12-18 09:00,259000,299000,13.4,100,8,4.7,42,demo,Contoh snapshot hari ke-1 (data demo)
+https://shopee.co.id/demo-wireless-earbuds,,2026-12-19 09:00,249000,299000,16.7,135,8.5,4.8,51,demo,Contoh snapshot hari ke-2 (data demo)
+https://shopee.co.id/demo-wireless-earbuds,,2026-12-20 09:00,239000,299000,20,185,9,4.8,64,demo,Contoh snapshot hari ke-3 (data demo)

@@ -2,23 +2,46 @@ import { useId, useState } from "react";
 import { Download, FileSpreadsheet, RefreshCw, Upload } from "lucide-react";
 
 import Modal from "./Modal";
-import { productService } from "../services/productService";
+import { productService, snapshotService } from "../services/productService";
 
 /**
- * Two-step CSV import:
+ * Two-mode CSV import (Products CSV or Historical Snapshots CSV):
  * 1. Picking a file immediately runs a server-side dry-run preview.
  * 2. User reviews counts + duplicate/error rows, then clicks Import.
  */
-export default function CsvImportModal({ onImported, onClose }) {
+export default function CsvImportModal({
+  defaultTab = "products",
+  onImported,
+  onClose,
+}) {
   const inputId = useId();
+  const [tab, setTab] = useState(defaultTab);
   const [file, setFile] = useState(null);
   const [preview, setPreview] = useState(null);
   const [busy, setBusy] = useState(false);
   const [phase, setPhase] = useState("idle"); // idle | previewing | importing
   const [error, setError] = useState("");
 
+  const isSnapshots = tab === "snapshots";
+  const templateUrl = isSnapshots
+    ? snapshotService.importTemplateUrl
+    : productService.importTemplateUrl;
+  const runImport = (selectedFile, dryRun) =>
+    isSnapshots
+      ? snapshotService.importCsv(selectedFile, { dryRun })
+      : productService.importCsv(selectedFile, { dryRun });
+
+  function switchTab(nextTab) {
+    if (busy || nextTab === tab) return;
+    setTab(nextTab);
+    setFile(null);
+    setPreview(null);
+    setError("");
+  }
+
   async function handleFileChange(event) {
     const selected = event.target.files?.[0] || null;
+    event.target.value = "";
     setFile(selected);
     setPreview(null);
     setError("");
@@ -27,7 +50,7 @@ export default function CsvImportModal({ onImported, onClose }) {
     setBusy(true);
     setPhase("previewing");
     try {
-      const result = await productService.importCsv(selected, { dryRun: true });
+      const result = await runImport(selected, true);
       setPreview(result);
     } catch (err) {
       setError(err.message || "Could not read CSV file.");
@@ -43,8 +66,8 @@ export default function CsvImportModal({ onImported, onClose }) {
     setPhase("importing");
     setError("");
     try {
-      const result = await productService.importCsv(file, { dryRun: false });
-      onImported(result);
+      const result = await runImport(file, false);
+      onImported(result, tab);
     } catch (err) {
       setError(err.message || "Import failed.");
       setBusy(false);
@@ -52,17 +75,45 @@ export default function CsvImportModal({ onImported, onClose }) {
     }
   }
 
+  const itemNoun = isSnapshots ? "snapshot" : "product";
+
   return (
-    <Modal title="Import products from CSV" onClose={onClose} size="lg" busy={busy}>
+    <Modal title="Import from CSV" onClose={onClose} size="lg" busy={busy}>
       <div className="modal-body">
+        <div className="tab-switch" role="tablist" aria-label="Import type">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={!isSnapshots}
+            className={!isSnapshots ? "active" : ""}
+            onClick={() => switchTab("products")}
+            disabled={busy}
+          >
+            Products CSV
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={isSnapshots}
+            className={isSnapshots ? "active" : ""}
+            onClick={() => switchTab("snapshots")}
+            disabled={busy}
+          >
+            Historical Snapshots CSV
+          </button>
+        </div>
+
         <p className="form-note">
-          Upload a UTF-8 CSV file (comma or semicolon separated, up to 500 rows).
-          Imported products are treated as manually provided data, not live
-          marketplace feeds.
+          {isSnapshots
+            ? "Upload timestamped historical observations (comma or semicolon separated, up to 1,000 rows). Each row matches an existing product by product_id or product_url."
+            : "Upload a UTF-8 CSV file (comma or semicolon separated, up to 500 rows). Imported products are treated as user-provided data, not live marketplace feeds."}
         </p>
 
         <div className="csv-toolbar">
-          <label htmlFor={inputId} className="btn btn-secondary">
+          <label
+            htmlFor={inputId}
+            className={`btn btn-secondary ${busy ? "is-disabled" : ""}`}
+          >
             <FileSpreadsheet size={16} />
             {file ? "Choose another CSV" : "Choose CSV file"}
           </label>
@@ -75,8 +126,9 @@ export default function CsvImportModal({ onImported, onClose }) {
             disabled={busy}
           />
 
-          <a href={productService.importTemplateUrl} download className="btn btn-ghost btn-sm">
-            <Download size={16} /> Download CSV template
+          <a href={templateUrl} download className="btn btn-ghost btn-sm">
+            <Download size={16} />
+            {isSnapshots ? "Download snapshots template" : "Download products template"}
           </a>
         </div>
 
@@ -147,7 +199,7 @@ export default function CsvImportModal({ onImported, onClose }) {
             )}
 
             {preview.total_rows === 0 && (
-              <p className="muted">This CSV only has a header row and no products.</p>
+              <p className="muted">This CSV only has a header row and no data rows.</p>
             )}
           </div>
         )}
@@ -167,7 +219,7 @@ export default function CsvImportModal({ onImported, onClose }) {
           {phase === "importing"
             ? "Importing..."
             : preview && preview.created > 0
-              ? `Import ${preview.created} product${preview.created === 1 ? "" : "s"}`
+              ? `Import ${preview.created} ${itemNoun}${preview.created === 1 ? "" : "s"}`
               : "Import"}
         </button>
       </div>

@@ -1,22 +1,30 @@
 import { Link } from "react-router-dom";
-import { Activity, Database, RefreshCw, ShoppingBag, TrendingUp } from "lucide-react";
+import { Activity, Database, Flame, History, RefreshCw, ShoppingBag, TrendingUp } from "lucide-react";
 
+import ProductThumb from "../components/ProductThumb";
 import { useApi } from "../hooks/useApi";
-import { platformService, productService, systemService } from "../services/productService";
+import { analyticsService, platformService, systemService } from "../services/productService";
+import { formatPercent, formatRupiah } from "../utils/format";
 
 export default function DashboardPage() {
   const health = useApi(() => systemService.health(), "health");
   const platforms = useApi(() => platformService.list(), "platforms");
-  const products = useApi(() => productService.list({ page_size: 1 }), "product-count");
+  const summary = useApi(() => systemService.summary(), "dashboard-summary");
+  const topOpps = useApi(
+    () => analyticsService.opportunities({ page: 1, page_size: 5 }),
+    "dashboard-top-opps",
+  );
 
-  const loading = health.loading || platforms.loading || products.loading;
+  const loading = health.loading || platforms.loading || summary.loading;
   const status = health.error ? "disconnected" : health.data?.status || "checking...";
   const platformList = platforms.data || [];
+  const stats = summary.data;
 
   function refresh() {
     health.reload();
     platforms.reload();
-    products.reload();
+    summary.reload();
+    topOpps.reload();
   }
 
   return (
@@ -24,7 +32,7 @@ export default function DashboardPage() {
       <header className="topbar">
         <div>
           <h1>Dashboard</h1>
-          <p>Affiliate Product Intelligence Platform</p>
+          <p>Affiliate Product Intelligence Platform · Shopee &amp; TikTok Shop</p>
         </div>
         <button type="button" className="btn btn-primary" onClick={refresh} disabled={loading}>
           <RefreshCw size={16} className={loading ? "spin" : ""} /> Refresh
@@ -33,10 +41,10 @@ export default function DashboardPage() {
 
       <section className="welcome">
         <h2>Welcome to Affiliate Radar</h2>
-        <p>Discover trending products and find your next affiliate opportunity.</p>
+        <p>Track products, capture historical snapshots, score opportunities, and plan affiliate campaigns.</p>
         <p className="note">
-          No marketplace data source is connected yet. Product counts only
-          include products you added manually.
+          All metrics come strictly from your local database. Demo products are
+          clearly badged and separated from real tracked data.
         </p>
       </section>
 
@@ -44,14 +52,29 @@ export default function DashboardPage() {
         <Link to="/products" className="stat-card stat-link">
           <ShoppingBag />
           <p>Tracked Products</p>
-          <h2>{products.data ? products.data.total : "—"}</h2>
+          <h2>{stats ? stats.total_products : "—"}</h2>
+          {stats && (
+            <small className="muted">
+              {stats.real_products} real · {stats.demo_products} demo
+            </small>
+          )}
         </Link>
-        <div className="stat-card">
+        <Link to="/trending" className="stat-card stat-link">
           <TrendingUp />
-          <p>Trending Products</p>
-          <h2>—</h2>
-          <small className="muted">Needs price/sales history (Phase 3)</small>
-        </div>
+          <p>Trending / Emerging</p>
+          <h2>{stats ? stats.trending_products : "—"}</h2>
+          {stats && (
+            <small className="muted">
+              {stats.total_snapshots} snapshots ({stats.products_with_history} with 2+ pts)
+            </small>
+          )}
+        </Link>
+        <Link to="/opportunities" className="stat-card stat-link">
+          <Flame />
+          <p>Hot Opportunities</p>
+          <h2>{stats ? stats.hot_opportunities : "—"}</h2>
+          <small className="muted">Score ≥ 70 / 100</small>
+        </Link>
         <div className="stat-card">
           <Database />
           <p>Marketplaces</p>
@@ -62,6 +85,48 @@ export default function DashboardPage() {
           <p>Backend Status</p>
           <h2 className={status === "healthy" ? "online" : "offline"}>{status}</h2>
         </div>
+      </section>
+
+      <section className="panel">
+        <div className="section-header">
+          <div>
+            <h3>Top Product Opportunities</h3>
+            <p className="muted small">Ranked by explainable 0–100 opportunity score.</p>
+          </div>
+          <Link to="/opportunities" className="btn btn-secondary btn-sm">
+            View all
+          </Link>
+        </div>
+
+        {topOpps.data?.items?.length ? (
+          topOpps.data.items.map((item) => (
+            <div className="platform" key={item.product_id}>
+              <ProductThumb src={item.image_url} alt={item.product_name} size={42} />
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div className="name-line">
+                  <Link to={`/products/${item.product_id}`}>
+                    <strong>{item.product_name}</strong>
+                  </Link>
+                  {item.is_demo && <span className="demo-pill">DEMO</span>}
+                </div>
+                <small className="muted">
+                  {item.platform_name} · {formatRupiah(item.current_price)} · Komisi {formatPercent(item.commission_rate)}
+                </small>
+              </div>
+              <span className={`trend-pill trend-${item.trend_status}`}>
+                {item.trend_status.replace("_", " ")}
+              </span>
+              <span className="score-badge">
+                {Math.round(Number(item.total_score))}/100
+              </span>
+            </div>
+          ))
+        ) : (
+          <p className="muted">
+            <History size={15} style={{ verticalAlign: "middle", marginRight: 6 }} />
+            No scored products yet. Add products to see ranked opportunities.
+          </p>
+        )}
       </section>
 
       <section className="panel">
