@@ -50,7 +50,7 @@ def test_shopee_official_signature_test_vector():
     assert ts == 1577836800
     assert header == (
         "SHA256 Credential=123456, Timestamp=1577836800, "
-        "Signature=dc88d72feea70c80c52c3399751a7f056aa070a5e9df645412"
+        "Signature=dc88d72feea70c80c52c3399751a7d34966763f51a7f056aa070a5e9df645412"
     )
 
 
