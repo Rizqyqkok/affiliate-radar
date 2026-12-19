@@ -1,0 +1,7 @@
+/* Global reset. Dashboard styles live in App.css. */
+html,
+body,
+#root {
+  margin: 0;
+  min-height: 100%;
+}

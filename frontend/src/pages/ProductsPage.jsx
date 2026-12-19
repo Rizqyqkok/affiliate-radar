@@ -1,0 +1,241 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { AlertCircle, PackageOpen, Plus, RefreshCw, Upload } from "lucide-react";
+
+import CsvImportModal from "../components/CsvImportModal";
+import DeleteProductDialog from "../components/DeleteProductDialog";
+import Pagination from "../components/Pagination";
+import ProductFilters from "../components/ProductFilters";
+import ProductForm from "../components/ProductForm";
+import ProductTable from "../components/ProductTable";
+import Toast from "../components/Toast";
+import { useApi } from "../hooks/useApi";
+import { platformService, productService } from "../services/productService";
+import { DEFAULT_SORT, SORT_OPTIONS } from "../utils/sortOptions";
+
+/** Filters live in the URL (?page=2&search=...) so Back/refresh keep them. */
+function readQuery(params) {
+  const sort = params.get("sort");
+  return {
+    page: Math.max(1, Number(params.get("page")) || 1),
+    page_size: Number(params.get("page_size")) || 10,
+    search: params.get("search") || "",
+    platform_id: params.get("platform_id") || "",
+    category: params.get("category") || "",
+    sort: SORT_OPTIONS.some((o) => o.value === sort) ? sort : DEFAULT_SORT,
+  };
+}
+
+export default function ProductsPage() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const query = useMemo(() => readQuery(searchParams), [searchParams]);
+
+  const [formState, setFormState] = useState(null); // {product?: object}
+  const [importOpen, setImportOpen] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [toast, setToast] = useState(location.state?.toast || null);
+  const dismissToast = useCallback(() => setToast(null), []);
+
+  // A toast passed via navigation (e.g. after deleting on the detail page)
+  // is shown once; drop it from history so a refresh doesn't repeat it.
+  useEffect(() => {
+    if (location.state?.toast) {
+      navigate(location.pathname + location.search, { replace: true, state: null });
+    }
+  }, [location, navigate]);
+
+  const [sortBy, sortOrder] = query.sort.split(":");
+  const listKey = JSON.stringify(query);
+  const products = useApi(
+    () =>
+      productService.list({
+        page: query.page,
+        page_size: query.page_size,
+        search: query.search,
+        platform_id: query.platform_id,
+        category: query.category,
+        sort_by: sortBy,
+        sort_order: sortOrder,
+      }),
+    listKey,
+  );
+  const platforms = useApi(() => platformService.list(), "platforms");
+  const categories = useApi(() => productService.categories(), "categories");
+
+  function updateQuery(patch, { resetPage = true } = {}) {
+    const next = { ...query, ...patch };
+    if (resetPage && !("page" in patch)) next.page = 1;
+    const params = {};
+    if (next.page > 1) params.page = String(next.page);
+    if (next.page_size !== 10) params.page_size = String(next.page_size);
+    if (next.search) params.search = next.search;
+    if (next.platform_id) params.platform_id = next.platform_id;
+    if (next.category) params.category = next.category;
+    if (next.sort !== DEFAULT_SORT) params.sort = next.sort;
+    setSearchParams(params);
+  }
+
+  async function handleSave(payload) {
+    if (formState.product) {
+      await productService.update(formState.product.id, payload);
+      setToast({ type: "success", message: "Product updated." });
+    } else {
+      const created = await productService.create(payload);
+      setToast({ type: "success", message: `"${created.product_name}" added.` });
+    }
+    setFormState(null);
+    products.reload();
+    categories.reload();
+  }
+
+  function handleImported(result) {
+    setImportOpen(false);
+    const parts = [`Imported ${result.created} product${result.created === 1 ? "" : "s"}`];
+    if (result.skipped_duplicates) parts.push(`${result.skipped_duplicates} duplicate skipped`);
+    if (result.failed) parts.push(`${result.failed} invalid`);
+    setToast({ type: "success", message: `${parts.join(", ")}.` });
+    products.reload();
+    categories.reload();
+  }
+
+  async function handleDelete(product) {
+    await productService.remove(product.id);
+    setDeleteTarget(null);
+    setToast({ type: "success", message: `"${product.product_name}" deleted.` });
+    categories.reload();
+    const lastOnPage = products.data?.items.length === 1 && query.page > 1;
+    if (lastOnPage) updateQuery({ page: query.page - 1 });
+    else products.reload();
+  }
+
+  const data = products.data;
+  const hasFilters = Boolean(query.search || query.platform_id || query.category);
+  const firstLoad = products.loading && !data;
+
+  return (
+    <>
+      <header className="topbar">
+        <div>
+          <h1>Products</h1>
+          <p>Products you saved for affiliate research.</p>
+        </div>
+        <div className="header-actions">
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => setImportOpen(true)}
+            disabled={!platforms.data}
+          >
+            <Upload size={16} /> Import CSV
+          </button>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => setFormState({})}
+            disabled={!platforms.data}
+          >
+            <Plus size={16} /> Add Product
+          </button>
+        </div>
+      </header>
+
+      <section className="panel">
+        <ProductFilters
+          platforms={platforms.data || []}
+          categories={categories.data || []}
+          values={query}
+          onChange={(patch) => updateQuery(patch)}
+          onReset={() => setSearchParams({})}
+        />
+
+        <div className={`results ${products.loading && data ? "is-reloading" : ""}`} aria-busy={products.loading}>
+          {products.error ? (
+            <div className="state-box state-error" role="alert">
+              <AlertCircle size={28} />
+              <h3>Could not load products</h3>
+              <p>{products.error.message}</p>
+              <button type="button" className="btn btn-secondary" onClick={products.reload}>
+                <RefreshCw size={16} /> Try again
+              </button>
+            </div>
+          ) : firstLoad ? (
+            <div className="state-box" role="status">
+              <RefreshCw size={28} className="spin" />
+              <p>Loading products…</p>
+            </div>
+          ) : data.items.length === 0 ? (
+            <div className="state-box">
+              <PackageOpen size={32} />
+              {hasFilters ? (
+                <>
+                  <h3>No products match your filters</h3>
+                  <button type="button" className="btn btn-secondary" onClick={() => setSearchParams({})}>
+                    Clear filters
+                  </button>
+                </>
+              ) : (
+                <>
+                  <h3>No products yet</h3>
+                  <p>Add the first product you want to research, or import a CSV file.</p>
+                  <div className="state-actions">
+                    <button type="button" className="btn btn-primary" onClick={() => setFormState({})}>
+                      <Plus size={16} /> Add Product
+                    </button>
+                    <button type="button" className="btn btn-secondary" onClick={() => setImportOpen(true)}>
+                      <Upload size={16} /> Import CSV
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          ) : (
+            <>
+              <ProductTable
+                products={data.items}
+                onEdit={(product) => setFormState({ product })}
+                onDelete={setDeleteTarget}
+              />
+              <Pagination
+                page={data.page}
+                pageSize={data.page_size}
+                total={data.total}
+                totalPages={data.total_pages}
+                onPageChange={(page) => updateQuery({ page })}
+                onPageSizeChange={(page_size) => updateQuery({ page_size })}
+              />
+            </>
+          )}
+        </div>
+      </section>
+
+      {formState && (
+        <ProductForm
+          product={formState.product}
+          platforms={platforms.data || []}
+          categories={categories.data || []}
+          onSubmit={handleSave}
+          onClose={() => setFormState(null)}
+        />
+      )}
+
+      {importOpen && (
+        <CsvImportModal
+          onImported={handleImported}
+          onClose={() => setImportOpen(false)}
+        />
+      )}
+
+      {deleteTarget && (
+        <DeleteProductDialog
+          product={deleteTarget}
+          onCancel={() => setDeleteTarget(null)}
+          onConfirm={handleDelete}
+        />
+      )}
+
+      <Toast toast={toast} onDismiss={dismissToast} />
+    </>
+  );
+}
