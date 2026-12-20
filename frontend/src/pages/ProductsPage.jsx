@@ -89,6 +89,24 @@ export default function ProductsPage() {
   );
   const platforms = useApi(() => platformService.list(), "platforms");
   const categories = useApi(() => productService.categories(), "categories");
+  const presetCategories = useApi(
+    () => productService.presetCategories(),
+    "preset-categories",
+  );
+  const filterCategories = useMemo(() => {
+    const saved = categories.data || [];
+    const presets = presetCategories.data || [];
+    const seen = new Set();
+    const out = [];
+    for (const c of [...saved, ...presets]) {
+      const k = c.toLowerCase();
+      if (!seen.has(k)) {
+        seen.add(k);
+        out.push(c);
+      }
+    }
+    return out;
+  }, [categories.data, presetCategories.data]);
 
   // Handle 1-click Quick-Fill Bookmarklet query (?quick_add=1&url=...&name=...).
   const quickAddFlag = searchParams.get("quick_add");
@@ -276,7 +294,7 @@ export default function ProductsPage() {
       <section className="panel">
         <ProductFilters
           platforms={platforms.data || []}
-          categories={categories.data || []}
+          categories={filterCategories}
           values={query}
           onChange={(patch) => updateQuery(patch)}
           onReset={() => setSearchParams({})}

@@ -1,8 +1,9 @@
-import { useId, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { ImagePlus, Save, Trash2 } from "lucide-react";
 
 import Modal from "./Modal";
 import ProductThumb from "./ProductThumb";
+import { useApi } from "../hooks/useApi";
 import { productService } from "../services/productService";
 
 const FIELDS = [
@@ -131,6 +132,20 @@ export default function ProductForm({
 
   const busy = saving || uploadingImage;
   const id = (f) => `${uid}-${f}`;
+  const presetRes = useApi(() => productService.presetCategories(), "preset-categories");
+  const presetCategories = useMemo(() => presetRes.data || [], [presetRes.data]);
+  const allCategories = useMemo(() => {
+    const seen = new Set();
+    const out = [];
+    for (const c of [...presetCategories, ...categories]) {
+      const key = c.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        out.push(c);
+      }
+    }
+    return out;
+  }, [presetCategories, categories]);
 
   function set(field, value) {
     setValues((v) => ({ ...v, [field]: value }));
@@ -242,12 +257,35 @@ export default function ProductForm({
               </select>
             </Field>
 
-            <Field id={id("category")} label="Category" error={errors.category} hint="Pick an existing one or type a new one.">
-              <input {...input("category", { list: listId, maxLength: 150, autoComplete: "off" })} />
+            <Field id={id("category")} label="Category" error={errors.category} hint="Pilih preset OOTD Hijab Modern di bawah atau ketik kategori baru.">
+              <input {...input("category", { list: listId, maxLength: 150, autoComplete: "off", placeholder: "e.g. Hijab Daily" })} />
               <datalist id={listId}>
-                {categories.map((c) => <option key={c} value={c} />)}
+                {allCategories.map((c) => <option key={c} value={c} />)}
               </datalist>
             </Field>
+
+            {presetCategories.length > 0 && (
+              <div className="span-2 preset-chips-wrap" aria-label="Quick category presets">
+                <span className="muted small">Preset Daily OOTD Hijab Modern:</span>
+                <div className="preset-chips">
+                  {presetCategories.map((cat) => {
+                    const active =
+                      values.category.trim().toLowerCase() === cat.toLowerCase();
+                    return (
+                      <button
+                        key={cat}
+                        type="button"
+                        className={`preset-chip ${active ? "active" : ""}`}
+                        onClick={() => set("category", cat)}
+                        disabled={busy}
+                      >
+                        {cat}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             <Field id={id("brand")} label="Brand" error={errors.brand}>
               <input {...input("brand", { maxLength: 150 })} />

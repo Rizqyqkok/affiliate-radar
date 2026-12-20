@@ -12,6 +12,9 @@ from app.schemas.product import ProductCreate, ProductUpdate
 from app.services.image_service import delete_local_upload
 from app.services.snapshot_service import build_snapshot_from_product
 from app.utils.normalize import normalize_category, product_url_hash
+from app.utils.presets import PRESET_CATEGORIES
+
+_PRESET_LOOKUP = {cat.lower(): cat for cat in PRESET_CATEGORIES}
 
 TRACKED_METRIC_FIELDS = (
     "current_price",
@@ -78,7 +81,10 @@ def canonical_category(
     )
     if exclude_id is not None:
         query = query.where(Product.id != exclude_id)
-    return db.scalar(query.limit(1)) or category
+    existing = db.scalar(query.limit(1))
+    if existing is not None:
+        return existing
+    return _PRESET_LOOKUP.get(category.lower(), category)
 
 
 def duplicate_url_error(existing: Product) -> HTTPException:

@@ -5,6 +5,7 @@ const els = {
   captureBtn: document.getElementById("capture-btn"),
   defaultsBar: document.getElementById("defaults-bar"),
   defaultCategory: document.getElementById("default-category"),
+  presetCategoriesList: document.getElementById("preset-categories"),
   defaultPlatform: document.getElementById("default-platform"),
   msg: document.getElementById("message-box"),
   toolbar: document.getElementById("toolbar"),
@@ -84,6 +85,26 @@ async function checkBackend() {
       opt.value = String(p.id);
       opt.textContent = p.name;
       els.defaultPlatform.appendChild(opt);
+    }
+
+    // Populate autocomplete with curated OOTD Hijab Modern presets + saved categories.
+    try {
+      const [presets, saved] = await Promise.all([
+        apiFetch("/api/products/preset-categories").catch(() => []),
+        apiFetch("/api/products/categories").catch(() => []),
+      ]);
+      const seen = new Set();
+      els.presetCategoriesList.innerHTML = "";
+      for (const c of [...(presets || []), ...(saved || [])]) {
+        const key = c.toLowerCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const opt = document.createElement("option");
+        opt.value = c;
+        els.presetCategoriesList.appendChild(opt);
+      }
+    } catch {
+      // Optional enhancement
     }
     return true;
   } catch {

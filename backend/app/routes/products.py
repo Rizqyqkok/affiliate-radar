@@ -16,6 +16,7 @@ from app.schemas.product import (
     SortOrder,
 )
 from app.services import csv_import_service, image_service, product_service
+from app.utils.presets import PRESET_CATEGORIES
 
 router = APIRouter(prefix="/api/products", tags=["products"])
 
@@ -60,6 +61,11 @@ def list_products(
 @router.get("/categories", response_model=list[str])
 def list_categories(db: Session = Depends(get_db)):
     return product_service.list_categories(db)
+
+
+@router.get("/preset-categories", response_model=list[str])
+def list_preset_categories():
+    return list(PRESET_CATEGORIES)
 
 
 @router.get("/lookup-url", response_model=ProductResponse | None)

@@ -308,3 +308,21 @@ def test_lookup_product_by_normalized_url(client, platform_ids):
     assert missing.status_code == 200
     assert missing.json() is None
 
+
+def test_preset_categories_separate_from_saved_categories(client, platform_ids):
+    presets = client.get("/api/products/preset-categories")
+    assert presets.status_code == 200
+    items = presets.json()
+    assert "Hijab Daily" in items
+    assert "Celana Kulot & Loose" in items
+    assert "Rok Panjang" in items
+    assert len(items) == len(set(items))
+
+    # Empty DB still returns [] for saved /categories
+    assert client.get("/api/products/categories").json() == []
+
+    # Saving a preset category with different casing canonicalizes cleanly to the preset spelling
+    r = make(client, platform_ids["Shopee"], product_name="Pashmina Kaos", category="hijab daily")
+    assert r.status_code == 201
+    assert client.get("/api/products/categories").json() == ["Hijab Daily"]
+
