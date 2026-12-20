@@ -329,6 +329,18 @@ body {
   color: #fbbf24;
 }
 
+.pill-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+
+.pill-cat {
+  background: rgba(56, 189, 248, 0.14);
+  color: #7dd3fc;
+}
+
 .comm-input {
   display: flex;
   align-items: center;

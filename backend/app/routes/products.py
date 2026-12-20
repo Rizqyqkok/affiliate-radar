@@ -68,6 +68,11 @@ def list_preset_categories():
     return list(PRESET_CATEGORIES)
 
 
+@router.post("/auto-categorize")
+def auto_categorize(db: Session = Depends(get_db)):
+    return product_service.auto_categorize_missing(db)
+
+
 @router.get("/lookup-url", response_model=ProductResponse | None)
 def lookup_by_url(
     url: str = Query(..., min_length=5, max_length=2000),

@@ -189,11 +189,19 @@ function renderItems() {
     const pill = document.createElement("span");
     if (item.existingProduct) {
       pill.className = "pill pill-saved";
-      pill.textContent = "Tersimpan → Snapshot";
-      pill.title = `Sudah ada (#${item.existingProduct.id}). Mengirim akan menambah snapshot histori baru.`;
+      pill.textContent = "Tersimpan → Update";
+      pill.title = `Sudah ada (#${item.existingProduct.id}). Mengirim akan melengkapi field kosong & menambah snapshot histori.`;
     } else {
       pill.className = "pill pill-new";
       pill.textContent = "Baru";
+    }
+
+    const catTag = item.category
+      ? document.createElement("span")
+      : null;
+    if (catTag) {
+      catTag.className = "pill pill-cat";
+      catTag.textContent = item.category;
     }
 
     const commWrap = document.createElement("label");
@@ -211,7 +219,12 @@ function renderItems() {
     });
     commWrap.appendChild(commInput);
 
-    badges.appendChild(pill);
+    const leftPills = document.createElement("div");
+    leftPills.className = "pill-group";
+    leftPills.appendChild(pill);
+    if (catTag) leftPills.appendChild(catTag);
+
+    badges.appendChild(leftPills);
     badges.appendChild(commWrap);
 
     body.appendChild(title);
@@ -318,6 +331,21 @@ async function sendSelected() {
   for (const item of chosen) {
     try {
       if (item.existingProduct) {
+        const existing = item.existingProduct;
+        const resolvedCat = category || item.category || "";
+        // Fill any missing non-metric metadata on the saved product too.
+        const metaPatch = {};
+        if (!existing.category && resolvedCat) metaPatch.category = resolvedCat;
+        if (!existing.brand && item.brand) metaPatch.brand = item.brand;
+        if (!existing.image_url && item.image_url) metaPatch.image_url = item.image_url;
+        if (Object.keys(metaPatch).length > 0) {
+          await apiFetch(`/api/products/${existing.id}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(metaPatch),
+          });
+        }
+
         const snapPayload = {
           source: "manual",
           notes: "Captured via Affiliate Radar Chrome Extension",
@@ -338,7 +366,7 @@ async function sendSelected() {
         ].some((v) => v !== undefined);
 
         if (hasMetric) {
-          await apiFetch(`/api/products/${item.existingProduct.id}/snapshots`, {
+          await apiFetch(`/api/products/${existing.id}/snapshots`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(snapPayload),
@@ -346,6 +374,7 @@ async function sendSelected() {
           snapshotted += 1;
         }
       } else {
+        const resolvedCat = category || item.category || "";
         const prodPayload = {
           platform_id: platformId,
           product_name: item.product_name,
@@ -353,7 +382,7 @@ async function sendSelected() {
         };
         if (item.external_id) prodPayload.external_id = item.external_id;
         if (item.brand) prodPayload.brand = item.brand;
-        if (category) prodPayload.category = category;
+        if (resolvedCat) prodPayload.category = resolvedCat;
         if (item.product_url) prodPayload.product_url = item.product_url;
         if (item.image_url) prodPayload.image_url = item.image_url;
         if (item.current_price) prodPayload.current_price = item.current_price;

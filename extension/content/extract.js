@@ -28,11 +28,9 @@
 
   function parseRupiah(text) {
     if (!text) return "";
-    // Prefer the first explicit Rp price (ignore ranges by taking min/first).
     const m = String(text).match(/Rp\s*([0-9][0-9.,]*)/i);
     if (!m) return "";
     const digits = m[1].replace(/[^0-9.,]/g, "");
-    // Handle Indonesian thousands separators ("149.000") vs decimals ("149.000,50")
     if (/^\d{1,3}(\.\d{3})+(,\d{1,2})?$/.test(digits)) {
       return digits.replace(/\./g, "").replace(",", ".");
     }
@@ -58,35 +56,143 @@
 
   function parseRating(text) {
     if (!text) return "";
-    const m = String(text).match(/([0-4][.,]\d|5[.,]0)\s*(?:\/\s*5|dari\s*5)?/);
+    const labeled = String(text).match(
+      /(?:rating|penilaian|nilai)[^0-9]{0,12}([0-4][.,]\d|5[.,]0)/i
+    );
+    const outOfFive = String(text).match(/([0-4][.,]\d|5[.,]0)\s*(?:\/\s*5|dari\s*5)/i);
+    const plain = String(text).match(/\b([3-4][.,]\d|5[.,]0)\b/);
+    const m = labeled || outOfFive || plain;
     if (!m) return "";
     const val = parseFloat(m[1].replace(",", "."));
     return val >= 0 && val <= 5 ? val.toFixed(1) : "";
   }
 
-  function parseDiscount(text) {
-    if (!text) return "";
-    const m = String(text).match(/(?:-|\b)(\d{1,2})\s*%/);
-    if (!m) return "";
-    const val = Number(m[1]);
-    return val > 0 && val <= 99 ? String(val) : "";
-  }
-
   function parseCommission(text) {
-    if (!text) return "";
-    // Matches "Komisi 12%", "Commission 8.5%", "Komisi hingga 15%", "Rate: 10%"
+    if (!text) return { value: "", raw: "" };
     const m = String(text).match(
       /(?:komisi|commission|comm|rate)[^0-9%]{0,20}(\d{1,2}(?:[.,]\d{1,2})?)\s*%/i
     );
-    if (!m) return "";
+    if (!m) return { value: "", raw: "" };
     const val = parseFloat(m[1].replace(",", "."));
-    return val >= 0 && val <= 100 ? String(val) : "";
+    return val >= 0 && val <= 100
+      ? { value: String(val), raw: m[0] }
+      : { value: "", raw: "" };
+  }
+
+  function parseDiscount(text, stripCommissionRaw = "") {
+    if (!text) return "";
+    // Remove commission phrase first so "Komisi 11%" is never misread as a discount.
+    let sanitized = String(text);
+    if (stripCommissionRaw) {
+      sanitized = sanitized.replace(stripCommissionRaw, " ");
+    }
+    const explicit = sanitized.match(
+      /(?:diskon|discount|hemat|off)\s*[:\-]?\s*(\d{1,2})\s*%|(\d{1,2})\s*%\s*off/i
+    );
+    const minus = sanitized.match(/(?:^|\s)-\s*(\d{1,2})\s*%/);
+    const val = Number(explicit?.[1] || explicit?.[2] || minus?.[1] || 0);
+    return val > 0 && val <= 99 ? String(val) : "";
+  }
+
+  function extractRatingFromNode(root) {
+    // 1. Explicit rating/star class elements
+    const ratingEls = root.querySelectorAll(
+      '[class*="rating" i], [class*="star" i], [aria-label*="rating" i], [aria-label*="bintang" i]'
+    );
+    for (const el of ratingEls) {
+      const candidate = parseRating(
+        el.getAttribute("aria-label") || el.innerText || ""
+      );
+      if (candidate) return candidate;
+    }
+    // 2. Sibling text right next to a star SVG icon (common on Shopee Affiliate Center)
+    const svgs = root.querySelectorAll("svg");
+    for (const svg of svgs) {
+      const parentText = cleanText(svg.parentElement?.innerText || "");
+      if (parentText.length > 0 && parentText.length <= 16) {
+        const candidate = parseRating(parentText);
+        if (candidate) return candidate;
+      }
+    }
+    return "";
+  }
+
+  function extractLabeledField(root, labelPatterns) {
+    // Looks for label -> value pairs in detail specs (e.g. "Merek: NJW" or two adjacent cells).
+    const nodes = root.querySelectorAll("dt, th, label, div, span");
+    for (const el of nodes) {
+      if (el.children.length > 2) continue;
+      const txt = cleanText(el.innerText || "");
+      if (!txt || txt.length > 30) continue;
+      if (labelPatterns.some((re) => re.test(txt))) {
+        const next = el.nextElementSibling;
+        if (next) {
+          const val = cleanText(next.innerText || "");
+          if (val && val !== "-" && val.length <= 100) return val;
+        }
+      }
+    }
+    return "";
+  }
+
+  const EXCLUDE_CAT = [
+    /\bjas\s+hujan\b/,
+    /\brain\s*coat\b/,
+    /\bnota\s+live\b/,
+    /\betalase\s+live\b/,
+    /\bbayi\b/,
+    /\banak\b/,
+    /\btumbler\b/,
+    /\bdetergen\b/,
+    /\bcooler\b/,
+    /\brinso\b/,
+    /\bface\s*wash\b/,
+    /\bserum\b/,
+    /\bsunscreen\b/,
+    /\blip\s*tint\b/,
+    /\brak\s+troli\b/,
+    /\bmug\b/,
+    /\bwater\s+bottle\b/,
+    /\bcelana\s+pendek\b/,
+    /\bshort\s+pants\b/,
+    /\bkolor\b/,
+    /\bboxer\b/,
+  ];
+
+  const CAT_RULES = [
+    ["Mukena Modern", [/\bmukena\b/, /\btelekung\b/]],
+    ["Baju Lebaran", [/\blebaran\b/, /\bhari\s+raya\b/, /\bidul\s+fitri\b/, /\beid\b/]],
+    ["Hijab Daily", [/\bhijab\b/, /\bpashmina\b/, /\bpasmina\b/, /\bsegi\s*empat\b/, /\bvoal\b/, /\bkhimar\b/, /\bbergo\b/, /\bkerudung\b/, /\bjilbab\b/, /\bciput\b/]],
+    ["Setelan / One Set", [/\bone\s*set\b/, /\bsetelan\b/, /\bco[\s-]?ord\b/, /\bset\s+dress\b/]],
+    ["Knitwear & Cardigan", [/\bknit\w*\b/, /\bcardigan\b/, /\bsweater\b/, /\brajut\b/]],
+    ["Outer & Blazer", [/\bblazer\b/, /\bouter\w*\b/, /\blong\s+vest\b/, /\bkimono\b/, /\btrench\b/, /\bjaket\b/]],
+    ["Tunik & Long Top", [/\btunik\b/, /\blong\s+top\b/, /\blongline\b/]],
+    ["Gamis & Dress", [/\bgamis\b/, /\babaya\b/, /\bkaftan\b/, /\bdres{1,2}\b/, /\bgaun\b/, /\bmaxi\b/]],
+    ["Kemeja & Blouse", [/\bkemeja\b/, /\bblouse\b/, /\bshirt\b/, /\batasan\b/]],
+    ["Celana Kulot & Loose", [/\bkulot\b/, /\bwide[\s-]?leg\b/, /\bloose\s+pants\b/, /\btrousers\b/, /\bhigh[\s-]?waist\b/, /\bcelana\b/]],
+    ["Rok Panjang", [/\brok\b/, /\bplisket\b/, /\bskirt\b/]],
+    ["Tas Daily", [/\btote\s*bag\b/, /\bshoulder\s*bag\b/, /\bsling\s*bag\b/, /\btas\b/, /\bhandbag\b/]],
+    ["Sepatu & Sandal", [/\bsepatu\b/, /\bsandal\b/, /\bloafers\b/, /\bflat\s*shoes\b/, /\bmules\b/, /\bsneakers\b/]],
+    ["Aksesoris Hijab", [/\bbross?\b/, /\bpeniti\b/, /\bmagnet\s+hijab\b/, /\bscrunchie\b/, /\bikat\s+pinggang\b/, /\bbelt\b/]],
+    ["Kacamata & Jam Tangan", [/\bkacamata\b/, /\bsunglasses\b/, /\bjam\s+tangan\b/, /\bsmart\s*watch\b/]],
+    ["Basic Inner", [/\bmanset\b/, /\binner\b/, /\blegging\b/, /\bdalaman\b/]],
+    ["Office Look", [/\bkantor\b/, /\boffice\b/, /\bkerja\b/]],
+    ["Sportswear Hijab", [/\bsport\w*\b/, /\bolahraga\b/, /\bgym\b/, /\brunning\b/]],
+  ];
+
+  function guessCategory(name) {
+    if (!name) return "";
+    const low = name.toLowerCase();
+    if (EXCLUDE_CAT.some((re) => re.test(low))) return "";
+    for (const [cat, pats] of CAT_RULES) {
+      if (pats.some((re) => re.test(low))) return cat;
+    }
+    return "";
   }
 
   function normalizeHref(href) {
     try {
       const u = new URL(href, location.origin);
-      // Drop Shopee/TikTok tracking params so duplicate detection is clean.
       if (
         u.hostname.includes("shopee") ||
         u.hostname.includes("tiktok") ||
@@ -110,7 +216,6 @@
         img.getAttribute("data-src") ||
         "";
       if (!/^https?:\/\//i.test(src)) continue;
-      // Skip tiny icons / badges / sprites.
       const rect = img.getBoundingClientRect();
       if (rect.width > 0 && rect.width < 45 && rect.height > 0 && rect.height < 45) {
         continue;
@@ -192,7 +297,6 @@
   }
 
   function findCardContainer(anchor) {
-    // Walk up a few levels until we find a card that contains a price (Rp) or stops before getting huge.
     let node = anchor;
     for (let depth = 0; depth < 4 && node.parentElement; depth++) {
       const txt = node.innerText || "";
@@ -221,7 +325,6 @@
       const cardText = cleanText(card.innerText || a.innerText || "");
       if (cardText.length < 4) continue;
 
-      // Pick the best candidate for product name inside the card.
       let title = "";
       const titleEl = card.querySelector(
         '[data-sqe="name"], h2, h3, [class*="name" i], [class*="title" i]'
@@ -236,7 +339,6 @@
         }
       }
       if (!title) {
-        // Strip price/sold fragments from card text as fallback
         const stripped = cardText.split(/Rp\s*\d/i)[0].trim();
         title = cleanProductName(stripped || cardText);
       }
@@ -244,11 +346,9 @@
 
       const price = parseRupiah(cardText);
       const sold = parseSold(cardText);
-      const commission = parseCommission(cardText);
-      // Avoid confusing commission % with discount %
-      const discount = commission ? "" : parseDiscount(cardText);
-      const ratingEl = card.querySelector('[class*="rating" i], [class*="star" i]');
-      const rating = parseRating(ratingEl ? ratingEl.innerText : "");
+      const comm = parseCommission(cardText);
+      const discount = parseDiscount(cardText, comm.raw);
+      const rating = extractRatingFromNode(card);
 
       seen.add(fullUrl);
       items.push({
@@ -256,16 +356,17 @@
         platform,
         external_id: extractExternalId(fullUrl),
         brand: "",
+        category: guessCategory(title),
         product_url: fullUrl,
         image_url: bestImageUrl(card),
         current_price: price,
         discount_rate: discount,
-        commission_rate: commission,
+        commission_rate: comm.value,
         rating,
         total_sold: sold,
       });
 
-      if (items.length >= 60) break; // Safe cap per single-page click
+      if (items.length >= 60) break;
     }
 
     return items;
@@ -292,11 +393,15 @@
       parseRupiah(bodyText);
 
     const sold = parseSold(bodyText);
-    const commission = parseCommission(bodyText);
-    const discount = parseDiscount(bodyText);
+    const comm = parseCommission(bodyText);
+    const discount = parseDiscount(bodyText, comm.raw);
     const rating = ld.rating
       ? String(ld.rating).replace(",", ".")
-      : parseRating(bodyText);
+      : extractRatingFromNode(document.body) || parseRating(bodyText);
+
+    const brand =
+      ld.brand ||
+      extractLabeledField(document.body, [/^merek$/i, /^brand$/i]);
 
     const canonical = normalizeHref(
       document.querySelector('link[rel="canonical"]')?.getAttribute("href") || pageUrl
@@ -308,12 +413,13 @@
         product_name: name,
         platform,
         external_id: extractExternalId(canonical),
-        brand: ld.brand || "",
+        brand,
+        category: guessCategory(name),
         product_url: canonical,
         image_url: /^https?:\/\//i.test(img) ? img : "",
         current_price: price,
         discount_rate: discount,
-        commission_rate: commission,
+        commission_rate: comm.value,
         rating,
         total_sold: sold,
       },

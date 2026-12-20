@@ -326,3 +326,18 @@ def test_preset_categories_separate_from_saved_categories(client, platform_ids):
     assert r.status_code == 201
     assert client.get("/api/products/categories").json() == ["Hijab Daily"]
 
+
+def test_auto_categorize_only_fills_missing_and_skips_unrelated(client, platform_ids):
+    s = platform_ids["Shopee"]
+    p_dress = make(client, s, product_name="Rania Gamis Dress Rayon").json()
+    p_rain = make(client, s, product_name="Jas Hujan Setelan Anti Rembes").json()
+    p_keep = make(client, s, product_name="Gamis Pesta", category="Custom Kategori").json()
+
+    res = client.post("/api/products/auto-categorize").json()
+    assert res["updated"] == 1
+    assert res["skipped"] == 1
+
+    assert client.get(f"/api/products/{p_dress['id']}").json()["category"] == "Gamis & Dress"
+    assert client.get(f"/api/products/{p_rain['id']}").json()["category"] is None
+    assert client.get(f"/api/products/{p_keep['id']}").json()["category"] == "Custom Kategori"
+

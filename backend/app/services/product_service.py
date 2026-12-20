@@ -12,7 +12,7 @@ from app.schemas.product import ProductCreate, ProductUpdate
 from app.services.image_service import delete_local_upload
 from app.services.snapshot_service import build_snapshot_from_product
 from app.utils.normalize import normalize_category, product_url_hash
-from app.utils.presets import PRESET_CATEGORIES
+from app.utils.presets import PRESET_CATEGORIES, guess_category_from_name
 
 _PRESET_LOOKUP = {cat.lower(): cat for cat in PRESET_CATEGORIES}
 
@@ -348,3 +348,22 @@ def delete_product(db: Session, product_id: int) -> None:
     db.delete(product)
     db.commit()
     _cleanup_unused_upload(db, old_image_url)
+
+
+def auto_categorize_missing(db: Session) -> dict:
+    """Fill `category` only where currently NULL/blank using keyword presets."""
+    rows = db.scalars(
+        select(Product).where((Product.category.is_(None)) | (Product.category == ""))
+    ).all()
+    updated = 0
+    skipped = 0
+    for prod in rows:
+        guessed = guess_category_from_name(prod.product_name)
+        if guessed:
+            prod.category = guessed
+            updated += 1
+        else:
+            skipped += 1
+    if updated:
+        db.commit()
+    return {"checked": len(rows), "updated": updated, "skipped": skipped}

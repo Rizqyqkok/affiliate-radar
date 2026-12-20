@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { AlertCircle, BookmarkPlus, PackageOpen, Plus, RefreshCw, Upload } from "lucide-react";
+import { AlertCircle, BookmarkPlus, PackageOpen, Plus, RefreshCw, Sparkles, Upload } from "lucide-react";
 
 import BookmarkletCard from "../components/BookmarkletCard";
 import CsvImportModal from "../components/CsvImportModal";
@@ -53,6 +53,7 @@ export default function ProductsPage() {
   const [quickSnapshot, setQuickSnapshot] = useState(null); // {product, prefill}
   const [bookmarkletOpen, setBookmarkletOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const [categorizing, setCategorizing] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [toast, setToast] = useState(location.state?.toast || null);
   const dismissToast = useCallback(() => setToast(null), []);
@@ -232,6 +233,23 @@ export default function ProductsPage() {
     categories.reload();
   }
 
+  async function handleAutoCategorize() {
+    setCategorizing(true);
+    try {
+      const res = await productService.autoCategorize();
+      setToast({
+        type: "success",
+        message: `Auto-kategori selesai: ${res.updated} produk diisi, ${res.skipped} dilewati (tidak cocok / non-OOTD).`,
+      });
+      products.reload();
+      categories.reload();
+    } catch (err) {
+      setToast({ type: "error", message: err.message });
+    } finally {
+      setCategorizing(false);
+    }
+  }
+
   async function handleDelete(product) {
     await productService.remove(product.id);
     setDeleteTarget(null);
@@ -264,6 +282,15 @@ export default function ProductsPage() {
           <p>Products you saved for affiliate research.</p>
         </div>
         <div className="header-actions">
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={handleAutoCategorize}
+            disabled={categorizing || !platforms.data}
+            title="Isi otomatis kategori produk yang masih kosong berdasarkan nama produk"
+          >
+            <Sparkles size={16} /> {categorizing ? "Mengisi..." : "Auto Kategori"}
+          </button>
           <button
             type="button"
             className="btn btn-secondary"

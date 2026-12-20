@@ -4,6 +4,8 @@ export const productService = {
   list: (params) => request("/api/products", { params }),
   categories: () => request("/api/products/categories"),
   presetCategories: () => request("/api/products/preset-categories"),
+  autoCategorize: () =>
+    request("/api/products/auto-categorize", { method: "POST" }),
   lookupUrl: (url) => request("/api/products/lookup-url", { params: { url } }),
   get: (id) => request(`/api/products/${id}`),
   create: (data) => request("/api/products", { method: "POST", body: data }),
