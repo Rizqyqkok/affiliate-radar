@@ -26,4 +26,9 @@ PRESET_CATEGORIES: tuple[str, ...] = (
     "Kacamata & Jam Tangan",
     # Dalaman
     "Basic Inner",
+    # Momen & Aktivitas
+    "Office Look",
+    "Sportswear Hijab",
+    "Baju Lebaran",
+    "Mukena Modern",
 )
