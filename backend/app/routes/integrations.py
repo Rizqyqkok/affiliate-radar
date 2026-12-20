@@ -4,6 +4,9 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.schemas.integration import (
     ConnectorStatusResponse,
+    ConversionSyncRequest,
+    ShortLinkRequest,
+    ShortLinkResponse,
     SyncLogResponse,
     SyncRequest,
 )
@@ -28,6 +31,31 @@ def sync_platform(
         db,
         platform_key,
         keyword=req.keyword,
+        limit=req.limit,
+        dry_run=req.dry_run,
+        sort_type=req.sort_type,
+        is_ams_offer=req.is_ams_offer,
+        is_key_seller=req.is_key_seller,
+    )
+
+
+@router.post("/shopee/short-link", response_model=ShortLinkResponse)
+def create_shopee_short_link(payload: ShortLinkRequest):
+    short_link = integration_service.generate_shopee_short_link(
+        payload.origin_url, sub_ids=payload.sub_ids
+    )
+    return ShortLinkResponse(origin_url=payload.origin_url, short_link=short_link)
+
+
+@router.post("/shopee/sync-conversions", response_model=SyncLogResponse)
+def sync_shopee_conversions(
+    payload: ConversionSyncRequest | None = None,
+    db: Session = Depends(get_db),
+):
+    req = payload or ConversionSyncRequest()
+    return integration_service.sync_shopee_conversions(
+        db,
+        days=req.days,
         limit=req.limit,
         dry_run=req.dry_run,
     )

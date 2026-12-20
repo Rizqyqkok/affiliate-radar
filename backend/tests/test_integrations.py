@@ -179,3 +179,187 @@ def test_tiktok_signing_and_parsing(monkeypatch):
     assert parsed[0].external_id == "TT-55"
     assert str(parsed[0].commission_rate) == "12.0000"
     assert parsed[0].data_source == "tiktok_api"
+
+
+def test_shopee_discount_rate_and_error_10035(monkeypatch):
+    # priceDiscountRate=10 means 10% (NOT 0.10)
+    parsed = parse_shopee_offers(
+        {
+            "data": {
+                "productOfferV2": {
+                    "nodes": [
+                        {
+                            "itemId": "17979995178",
+                            "productName": "IKEA starfish",
+                            "commissionRate": "0.0123",
+                            "priceMin": "45990",
+                            "priceMax": "55990",
+                            "priceDiscountRate": 10,
+                            "ratingStar": "4.7",
+                            "sales": 25,
+                            "imageUrl": "https://cf.shopee.co.id/file/img.jpg",
+                            "productLink": "https://shopee.co.id/product/14318452/4058376611",
+                        }
+                    ]
+                }
+            }
+        }
+    )
+    assert len(parsed) == 1
+    assert str(parsed[0].commission_rate) == "1.2300"
+    assert str(parsed[0].discount_rate) == "10.00"
+    assert str(parsed[0].current_price) == "45990"
+
+    # Error 10035 must NOT retry and must include the official help link
+    monkeypatch.setattr(settings, "SHOPEE_AFFILIATE_APP_ID", "app")
+    monkeypatch.setattr(settings, "SHOPEE_AFFILIATE_SECRET", "sec")
+    calls = {"n": 0}
+
+    def no_access_transport(url, headers, payload):
+        calls["n"] += 1
+        return {
+            "errors": [
+                {
+                    "message": "No access",
+                    "extensions": {"code": 10035, "message": "You currently do not have access"},
+                }
+            ]
+        }
+
+    with TestSession() as db:
+        log = integration_service.sync_connector(db, "shopee", transport=no_access_transport)
+        assert calls["n"] == 1
+        assert log.status == "failed"
+        assert "10035" in log.error_message
+        assert "123212" in log.error_message
+
+
+def test_shopee_short_link_and_conversion_scroll_sync(client, monkeypatch):
+    monkeypatch.setattr(settings, "SHOPEE_AFFILIATE_APP_ID", "app1")
+    monkeypatch.setattr(settings, "SHOPEE_AFFILIATE_SECRET", "sec1")
+
+    def short_link_transport(url, headers, payload):
+        assert "generateShortLink" in payload
+        assert "s1" in payload
+        return {"data": {"generateShortLink": {"shortLink": "https://shope.ee/abc123"}}}
+
+    link = integration_service.generate_shopee_short_link(
+        "https://shopee.co.id/product/1/2",
+        sub_ids=["s1", "s2"],
+        transport=short_link_transport,
+    )
+    assert link == "https://shope.ee/abc123"
+
+    # Two-page scrollId conversion report (skips CANCELLED order & FRAUD item)
+    seen_scrolls: list[str | None] = []
+
+    def conv_transport(url, headers, payload):
+        import json
+        body = json.loads(payload)
+        scroll = body.get("variables", {}).get("scrollId")
+        seen_scrolls.append(scroll)
+        if scroll is None:
+            return {
+                "data": {
+                    "conversionReport": {
+                        "nodes": [
+                            {
+                                "conversionId": 1,
+                                "purchaseTime": 1766000000,
+                                "orders": [
+                                    {
+                                        "orderId": "O1",
+                                        "orderStatus": "COMPLETED",
+                                        "items": [
+                                            {
+                                                "itemId": "SP-10",
+                                                "itemName": "Mini Vacuum",
+                                                "actualAmount": "100000",
+                                                "qty": 2,
+                                                "itemTotalCommission": "10000",
+                                                "fraudStatus": "VERIFIED",
+                                            },
+                                            {
+                                                "itemId": "SP-BAD",
+                                                "itemName": "Fraud Item",
+                                                "actualAmount": "50000",
+                                                "qty": 1,
+                                                "itemTotalCommission": "5000",
+                                                "fraudStatus": "FRAUD",
+                                            },
+                                        ],
+                                    },
+                                    {
+                                        "orderId": "O2",
+                                        "orderStatus": "CANCELLED",
+                                        "items": [
+                                            {
+                                                "itemId": "SP-CAN",
+                                                "itemName": "Cancelled Item",
+                                                "actualAmount": "99000",
+                                                "qty": 1,
+                                                "itemTotalCommission": "9000",
+                                                "fraudStatus": "VERIFIED",
+                                            }
+                                        ],
+                                    },
+                                ],
+                            }
+                        ],
+                        "pageInfo": {"limit": 100, "hasNextPage": True, "scrollId": "CUR-2"},
+                    }
+                }
+            }
+        return {
+            "data": {
+                "conversionReport": {
+                    "nodes": [
+                        {
+                            "conversionId": 2,
+                            "purchaseTime": 1766000000,
+                            "orders": [
+                                {
+                                    "orderId": "O3",
+                                    "orderStatus": "PENDING",
+                                    "items": [
+                                        {
+                                            "itemId": "SP-10",
+                                            "itemName": "Mini Vacuum",
+                                            "actualAmount": "50000",
+                                            "qty": 1,
+                                            "itemTotalCommission": "5000",
+                                            "fraudStatus": "UNVERIFIED",
+                                        }
+                                    ],
+                                }
+                            ],
+                        }
+                    ],
+                    "pageInfo": {"limit": 100, "hasNextPage": False, "scrollId": ""},
+                }
+            }
+        }
+
+    with TestSession() as db:
+        log = integration_service.sync_shopee_conversions(
+            db, days=7, limit=100, transport=conv_transport
+        )
+        assert seen_scrolls == [None, "CUR-2"]
+        assert log.status == "success"
+        assert log.items_fetched == 2  # FRAUD & CANCELLED filtered out
+        assert log.items_created == 1  # aggregated per (date, item)
+
+    perf = client.get("/api/performance").json()
+    assert perf["total_orders"] == 3
+    assert perf["total_gmv"] == "150000.00"
+    assert perf["total_commission"] == "15000.00"
+
+
+def test_short_link_endpoint_returns_503_when_unconfigured(client, monkeypatch):
+    monkeypatch.setattr(settings, "SHOPEE_AFFILIATE_APP_ID", None)
+    monkeypatch.setattr(settings, "SHOPEE_AFFILIATE_SECRET", None)
+    r = client.post(
+        "/api/integrations/shopee/short-link",
+        json={"origin_url": "https://shopee.co.id/product/1/2"},
+    )
+    assert r.status_code == 503

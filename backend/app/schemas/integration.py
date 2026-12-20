@@ -19,7 +19,26 @@ class ConnectorStatusResponse(BaseModel):
 
 class SyncRequest(BaseModel):
     keyword: str | None = Field(default=None, max_length=150)
-    limit: int = Field(default=20, ge=1, le=50)
+    limit: int = Field(default=20, ge=1, le=500)
+    dry_run: bool = False
+    sort_type: int | None = Field(default=None, ge=1, le=5)
+    is_ams_offer: bool | None = None
+    is_key_seller: bool | None = None
+
+
+class ShortLinkRequest(BaseModel):
+    origin_url: str = Field(..., min_length=8, max_length=2000)
+    sub_ids: list[str] = Field(default_factory=list, max_length=5)
+
+
+class ShortLinkResponse(BaseModel):
+    origin_url: str
+    short_link: str
+
+
+class ConversionSyncRequest(BaseModel):
+    days: int = Field(default=7, ge=1, le=90)
+    limit: int = Field(default=100, ge=1, le=500)
     dry_run: bool = False
 
 

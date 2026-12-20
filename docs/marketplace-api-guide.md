@@ -26,8 +26,12 @@ Shopee menyediakan **Affiliate Open API** (GraphQL endpoint `productOfferV2` & l
 - **Auth header:** `Authorization: SHA256 Credential={AppId}, Timestamp={Timestamp}, Signature={SHA256(AppId+Timestamp+Payload+Secret)}` (jam komputer harus akurat ±10 menit)
 - **Rate limit:** 8.000 request/jam
 - **Pagination (`scrollId`):** max 500 data/halaman; `scrollId` berlaku 1 kali selama 30 detik (untuk query ulang tanpa `scrollId`, beri jeda >30 detik)
-- **Conversion report:** rentang data tersedia 3 bulan terakhir
-- **Kode error resmi:** `10000` (System error), `10010` (Parsing error), `10020` (Auth/signature error), `10030` (Rate limit), `11000` (Business error)
+- **Conversion report:** rentang data tersedia 3 bulan terakhir (otomatis melewati order `CANCELLED` & item `FRAUD`)
+- **Kode error resmi:** `10000` (System error), `10010` (Parsing error), `10020` (Auth/signature/expired error), `10030` (Rate limit), `10031` (Access deny), `10032` (Invalid affiliate ID), `10033` (Account frozen), `10034` (Blacklist), `10035` (Belum punya akses — artikel resmi pengajuan: `https://help.shopee.co.id/portal/article/123212?source=10`), `11000` (Business error), `11001` (Params error), `11002` (Bind account error)
+- **Endpoint Affiliate Radar yang sudah siap pakai setelah AppID & Secret diisi:**
+  - `POST /api/integrations/shopee/sync` (`productOfferV2`: keyword, limit ≤500, sortType 1–5, is_ams_offer, is_key_seller)
+  - `POST /api/integrations/shopee/short-link` (`generateShortLink`: `origin_url`, `sub_ids` max 5)
+  - `POST /api/integrations/shopee/sync-conversions` (`conversionReport`: `days` 1–90, auto `scrollId` pagination → tabel `affiliate_performance`)
 - **GraphQL Explorer resmi (untuk tes query setelah disetujui):** `https://open-api.affiliate.shopee.co.id/explorer/v2`
 
 ---
