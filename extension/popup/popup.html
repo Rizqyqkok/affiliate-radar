@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Affiliate Radar — Quick Capture</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <header class="header">
+      <div class="brand">
+        <img src="../icons/icon48.png" alt="Affiliate Radar" class="logo" />
+        <div>
+          <h1>Affiliate Radar</h1>
+          <p class="subtitle">Quick Capture (lokal)</p>
+        </div>
+      </div>
+      <span id="backend-badge" class="status-pill checking">Cek API…</span>
+    </header>
+
+    <section class="controls">
+      <button id="capture-btn" class="btn btn-primary">
+        Capture Halaman Ini
+      </button>
+      <a
+        href="http://localhost:5173/products"
+        target="_blank"
+        rel="noopener noreferrer"
+        class="btn btn-secondary"
+      >
+        Buka App
+      </a>
+    </section>
+
+    <section id="defaults-bar" class="defaults hidden">
+      <label class="field">
+        <span>Kategori default (opsional)</span>
+        <input id="default-category" type="text" placeholder="mis. Electronics, Beauty" />
+      </label>
+      <label class="field">
+        <span>Marketplace</span>
+        <select id="default-platform"></select>
+      </label>
+    </section>
+
+    <div id="message-box" class="message hidden" role="status"></div>
+
+    <section id="toolbar" class="toolbar hidden">
+      <label class="check-all">
+        <input id="select-all" type="checkbox" checked />
+        <span id="count-label">0 produk</span>
+      </label>
+      <span id="mode-label" class="mode-tag"></span>
+    </section>
+
+    <main id="items-list" class="items-list">
+      <div class="empty">
+        Buka halaman produk atau daftar pencarian di <strong>Shopee</strong>,
+        <strong>Shopee Affiliate Center</strong>, atau <strong>TikTok Shop</strong>,
+        lalu klik <strong>Capture Halaman Ini</strong>.
+      </div>
+    </main>
+
+    <footer id="send-bar" class="footer hidden">
+      <button id="send-btn" class="btn btn-primary full">
+        Kirim Terpilih ke Affiliate Radar
+      </button>
+    </footer>
+
+    <details class="settings">
+      <summary>Pengaturan API lokal</summary>
+      <div class="settings-body">
+        <label class="field">
+          <span>URL Backend FastAPI</span>
+          <input id="api-url" type="text" value="http://127.0.0.1:8000" />
+        </label>
+        <button id="save-settings" class="btn btn-secondary small">Simpan</button>
+      </div>
+    </details>
+
+    <script src="popup.js"></script>
+  </body>
+</html>
