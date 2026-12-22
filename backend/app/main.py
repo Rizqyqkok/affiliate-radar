@@ -2,7 +2,7 @@ import asyncio
 from contextlib import asynccontextmanager, suppress
 import logging
 
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -24,10 +24,11 @@ from app.models import (  # noqa: F401
     ScoringWeightConfig,
     WatchlistItem,
 )
-from app.routes import analytics, integrations, intelligence, products, snapshots
+from app.routes import agent, analytics, integrations, intelligence, products, snapshots
 from app.schemas.snapshot import DashboardSummaryResponse
 from app.services import scheduler_service, snapshot_service
 from app.services.image_service import PRODUCT_UPLOAD_DIR, STATIC_DIR, UPLOAD_ROOT
+from app.utils.auth import extract_api_key, is_valid_api_key
 
 logger = logging.getLogger("affiliate_radar")
 
@@ -78,11 +79,58 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+    allow_origins=settings.cors_origins_list,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.middleware("http")
+async def enforce_public_api_key(request: Request, call_next):
+    """When exposing the backend over a public tunnel (PUBLIC_API_KEY_REQUIRED=true),
+    require AGENT_API_KEY for every `/api/*` call except `/api/health` and CORS
+    preflight. Direct local requests without proxy headers stay frictionless when
+    TRUST_LOCALHOST_WITHOUT_KEY=true (note `/api/agent/*` still requires the key
+    via its router dependency).
+    """
+    if settings.PUBLIC_API_KEY_REQUIRED:
+        path = request.url.path
+        if (
+            request.method != "OPTIONS"
+            and path.startswith("/api/")
+            and path != "/api/health"
+        ):
+            client_host = request.client.host if request.client else ""
+            has_proxy_header = (
+                "x-forwarded-for" in request.headers
+                or "cf-connecting-ip" in request.headers
+            )
+            is_trusted_local = (
+                settings.TRUST_LOCALHOST_WITHOUT_KEY
+                and client_host in ("127.0.0.1", "::1", "testclient")
+                and not has_proxy_header
+            )
+            if not is_trusted_local:
+                expected = settings.AGENT_API_KEY
+                if not (expected and expected.strip()):
+                    return JSONResponse(
+                        status_code=503,
+                        content={"detail": "AGENT_API_KEY is not configured in backend/.env"},
+                    )
+                provided = extract_api_key(
+                    request.headers.get("x-api-key"),
+                    request.headers.get("authorization"),
+                )
+                if not is_valid_api_key(provided, expected):
+                    return JSONResponse(
+                        status_code=401,
+                        content={
+                            "detail": "Invalid or missing API key. Provide X-API-Key or Authorization: Bearer <key>."
+                        },
+                    )
+    return await call_next(request)
+
 
 # Register snapshots & intelligence routers alongside products so specific paths
 # match ahead of `/api/products/{product_id}`.
@@ -91,6 +139,7 @@ app.include_router(products.router)
 app.include_router(analytics.router)
 app.include_router(integrations.router)
 app.include_router(intelligence.router)
+app.include_router(agent.router)
 
 PRODUCT_UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 STATIC_DIR.mkdir(parents=True, exist_ok=True)

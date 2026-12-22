@@ -37,6 +37,8 @@ const SOURCE_LABELS = {
   demo: "Demo / Sample",
   shopee_api: "Shopee API",
   tiktok_api: "TikTok API",
+  apify: "Apify",
+  muse_agent: "Muse Agent",
 };
 
 const isMissing = (v) => v === null || v === undefined || v === "";

@@ -22,6 +22,20 @@ class Settings(BaseSettings):
     ENABLE_SCHEDULER: bool = False
     SCHEDULER_INTERVAL_MINUTES: int = 60
 
+    # Optional external agent / Muse.ai integration & public tunnel protection
+    AGENT_API_KEY: str | None = None
+    PUBLIC_API_KEY_REQUIRED: bool = False
+    TRUST_LOCALHOST_WITHOUT_KEY: bool = True
+    CORS_ORIGINS: str = "http://localhost:5173,http://127.0.0.1:5173"
+
+    # Optional fal.ai video generation credentials & daily safety cap (keep only in .env)
+    FAL_KEY: str | None = None
+    FAL_MAX_DAILY_VIDEOS: int = 5
+
+    @property
+    def cors_origins_list(self) -> list[str]:
+        return [o.strip() for o in self.CORS_ORIGINS.split(",") if o.strip()]
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

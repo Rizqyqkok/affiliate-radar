@@ -39,7 +39,15 @@ Commission = Annotated[Decimal, Field(ge=0, le=100, max_digits=8, decimal_places
 Rating = Annotated[Decimal, Field(ge=0, le=5, max_digits=4, decimal_places=2)]
 Sold = Annotated[int, Field(ge=0)]
 
-DataSource = Literal["manual", "csv_import", "demo", "shopee_api", "tiktok_api"]
+DataSource = Literal[
+    "manual",
+    "csv_import",
+    "demo",
+    "shopee_api",
+    "tiktok_api",
+    "apify",
+    "muse_agent",
+]
 DemoFilter = Literal["all", "real", "demo"]
 
 # Whitelist of sortable columns. Anything else -> 422 from FastAPI.
