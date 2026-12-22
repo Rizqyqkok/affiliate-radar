@@ -1,8 +1,9 @@
-# Kantor Affiliate AI untuk Muse.ai (OOTD Hijab Daily)
+# Kantor Affiliate AI untuk Muse.ai (OOTD Cewek / Hijab)
 
-Paket siap pakai untuk menjalankan **6 agen AI kolaboratif** di **Muse.ai** yang terhubung ke **Affiliate Radar**, **Apify MCP** (riset tren), dan **fal.ai** (generate visual/video).
+> **Versi 1 File Siap Kirim ke Muse.ai (Semua Gaya OOTD Cewek — bukan cuma hijab):**
+> Kirim atau upload **[KANTOR-AFFILIATE-OOTD-CEWEK-MUSE.md](KANTOR-AFFILIATE-OOTD-CEWEK-MUSE.md)** langsung ke Muse.ai. File tunggal tersebut sudah merangkum brand profile semua gaya OOTD cewek Indonesia, SOP 6 agen, kontrak API Affiliate Radar, dan seluruh 5 skill pack terkurasi.
 
-Semua file di folder ini **hanya Markdown (tanpa script dan tanpa API key)**. Jangan pernah menyimpan kunci rahasia, token, atau password di folder ini atau di chat.
+Paket modular di folder ini **hanya Markdown (tanpa script dan tanpa API key)**. Jangan pernah menyimpan kunci rahasia, token, atau password di folder ini atau di chat.
 
 ---
 
